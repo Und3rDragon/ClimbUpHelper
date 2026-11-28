@@ -39,11 +39,15 @@ public class DashSeed : BaseEntity
     // 上一帧玩家是否在水里，用于排除「从水里起跳」
     private bool wasInWater;
 
-    // 面板指定的花瓣数量（0 = 不显示花瓣环与 HUD 数字）
+    // 面板指定的花瓣数量（0 也有效：花瓣环没有花瓣，HUD 显示 0）
     private int seedPetals;
 
     // 重生点处的花瓣环，显示花瓣数量
     private PetalRing petalRing;
+
+    // 同花瓣数量的籽：拾取其中一颗时，其余先 puff；等这颗消失后再一起进入重生 cd
+    private readonly List<DashSeed> puffedSeeds = new();
+    private bool puffed;
 
     // 面板指定的每颗籽的额度 / 这颗籽剩余的额度（耗尽即掉落）
     private int seedDashes = 1;
@@ -210,6 +214,25 @@ public class DashSeed : BaseEntity
     {
         base.Update();
 
+        // 被同花瓣数量的籽替代后保持隐藏，等待对方消失再进入重生 cd；
+        // 但花瓣环和 outline 的表现与拾取一致，继续保留
+        if (puffed)
+        {
+            if (marker != null)
+            {
+                marker.Position = Origin;
+                marker.Visible = true;
+            }
+
+            if (petalRing != null)
+            {
+                petalRing.Position = Origin;
+                petalRing.Visible = true;
+            }
+
+            return;
+        }
+
         UpdateLosing();
         UpdateDash();
 
@@ -335,10 +358,22 @@ public class DashSeed : BaseEntity
         Audio.Play(touchSfx, Position, "count", (float)sfxVariant);
         this.player = player;
         player.Leader.GainFollower(follower);
-        Collidable = false;
         Depth = depthOnTouch;
 
-        // 被拾取时花瓣环缩小、变淡
+        // 拾取和 puff 共用的表现（碰撞、花瓣环动画）
+        PlayPickedEffect();
+
+        // 同花瓣数量的其他籽先 puff 掉，等这颗消失后再一起重生
+        PuffSamePetalSeeds();
+    }
+
+    /// <summary>
+    /// 拾取和 puff 共用的部分：停止碰撞，并让重生点的花瓣环播放拾取动画。
+    /// 两者的区别只在于是否跟随，以及各自的音效/粒子/消失动画。
+    /// </summary>
+    private void PlayPickedEffect()
+    {
+        Collidable = false;
         petalRing?.PlayPickupAnimation();
     }
 
@@ -351,6 +386,105 @@ public class DashSeed : BaseEntity
     private void OnLoseLeader()
     {
         Add(new Coroutine(ReturnRoutine()));
+        ReleasePuffedSeeds();
+    }
+
+    /// <summary>拾取时把同房间内相同花瓣数量的其他籽 puff 掉。</summary>
+    private void PuffSamePetalSeeds()
+    {
+        puffedSeeds.Clear();
+
+        if (Scene == null)
+            return;
+
+        foreach (Entity entity in Scene.Entities)
+        {
+            if (entity is DashSeed other
+                && other != this
+                && other.seedPetals == seedPetals
+                && !other.puffed
+                && !other.follower.HasLeader
+                && other.Visible)
+            {
+                other.Puff();
+                puffedSeeds.Add(other);
+            }
+        }
+    }
+
+    /// <summary>被拾取的那颗消失时，让所有 puff 掉的同组籽各自进入自己的重生 cd。</summary>
+    private void ReleasePuffedSeeds()
+    {
+        foreach (DashSeed seed in puffedSeeds)
+        {
+            if (seed != null && seed.Scene != null)
+                seed.BeginRespawn();
+        }
+
+        puffedSeeds.Clear();
+    }
+
+    /// <summary>被同花瓣数量的籽替代：播放 puff 并隐藏，但保留 outline 和花瓣环动画。</summary>
+    internal void Puff()
+    {
+        if (puffed)
+            return;
+
+        puffed = true;
+        Visible = false;
+
+        if (marker != null)
+        {
+            marker.Position = Origin;
+            marker.Visible = true;
+        }
+
+        Audio.Play(poofSfx, Position);
+
+        if (level != null && burstParticle != null)
+        {
+            for (int i = 0; i < 6; i++)
+            {
+                float angle = Calc.Random.NextFloat(MathHelper.TwoPi);
+                level.ParticlesFG.Emit(burstParticle, 1, Position + Calc.AngleToVector(angle, 4f), Vector2.Zero, angle);
+            }
+        }
+
+        // 与拾取共用的花瓣环动画、碰撞处理
+        PlayPickedEffect();
+    }
+
+    /// <summary>进入自己的重生 cd，延迟结束后回到原位。</summary>
+    internal void BeginRespawn()
+    {
+        if (!puffed)
+            return;
+
+        puffed = false;
+        Add(new Coroutine(RespawnRoutine()));
+    }
+
+    private IEnumerator RespawnRoutine()
+    {
+        // puff 已经在拾取时播过了，这里只等每颗籽自己的 returnTime
+        yield return returnTime;
+
+        Audio.Play(appearSfx, Position, "count", (float)sfxVariant);
+
+        Position = Origin;
+        shaker.ShakeFor(0.4f, false);
+        sprite.Scale = Vector2.One;
+        Visible = true;
+        Collidable = true;
+
+        if (petalRing != null)
+        {
+            petalRing.Visible = true;
+            petalRing.ResetPickupAnimation();
+        }
+
+        if (level != null)
+            level.Displacement.AddBurst(Position, 0.2f, 8f, 28f, 0.2f);
     }
 
     /// <summary>掉落后飞回初始位置复原。</summary>
