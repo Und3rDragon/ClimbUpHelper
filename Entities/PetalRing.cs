@@ -63,22 +63,34 @@ public sealed class PetalRing : Entity
         Collidable = false;
     }
 
-    /// <summary>供 DashSeed 等代码在运行时创建花瓣环；alpha/bloom 通常沿用籽本体的参数。</summary>
-    public PetalRing(Vector2 position, int petals, int depth, float alpha, float bloomAlpha, float bloomRadius)
+    /// <summary>
+    /// 供 DashSeed 等代码在运行时创建花瓣环。
+    /// startHidden 为 true 时初始半径为 0、alpha 为 0，可用 AnimateTo 做展开动画。
+    /// </summary>
+    public PetalRing(
+        Vector2 position,
+        float radius,
+        float petalSize,
+        int petals,
+        int depth,
+        float alpha,
+        float bloomAlpha,
+        float bloomRadius,
+        bool startHidden = false)
         : base(position)
     {
-        baseRadius = 8f;
-        petalSize = 0.8f * 8f;
+        baseRadius = Math.Max(0f, radius);
+        this.petalSize = Math.Max(0f, petalSize);
         petalCount = Math.Max(0, petals);
         rotationSpeed = 30f;
         this.bloomAlpha = Calc.Clamp(bloomAlpha, 0f, 1f);
         baseAlpha = Calc.Clamp(alpha, 0f, 1f);
-        this.alpha = baseAlpha;
+        this.alpha = startHidden ? 0f : baseAlpha;
+        this.radius = startHidden ? 0f : baseRadius;
         Depth = depth;
-        radius = baseRadius;
 
         Add(new BloomPoint(this.bloomAlpha, Math.Max(0f, bloomRadius)));
-        int litRadius = (int)(baseRadius + petalSize * 1.5f);
+        int litRadius = (int)(baseRadius + this.petalSize * 1.5f);
         Add(new VertexLight(Color.White, 1f, litRadius, litRadius + 8));
 
         rotation = InitialRotation(position);
@@ -87,6 +99,9 @@ public sealed class PetalRing : Entity
 
     /// <summary>花瓣大小倍率；外部动画可以每帧设置它。</summary>
     public float PetalScale { get; set; } = 1f;
+
+    /// <summary>半径的额外偏移，用来做正弦波动等效果；不影响 AnimateTo 的目标。</summary>
+    public float RadiusOffset { get; set; }
 
     /// <summary>拾取时播放：环收缩、透明度不变，并短暂提高转速。</summary>
     public void PlayPickupAnimation()
@@ -98,6 +113,30 @@ public sealed class PetalRing : Entity
     public void ResetPickupAnimation()
     {
         AnimateTo(baseRadius, baseAlpha, AnimationDuration, true);
+    }
+
+    /// <summary>只渐变 alpha，半径保持当前值。</summary>
+    public void FadeTo(float targetAlpha, float duration)
+    {
+        AnimateTo(radius, targetAlpha, duration);
+    }
+
+    /// <summary>收缩到 0 并淡出。</summary>
+    public void ShrinkAndVanish(float duration)
+    {
+        AnimateTo(0f, 0f, duration);
+    }
+
+    /// <summary>淡出并缩到 0（跟随籽的花瓣环用）。</summary>
+    public void Hide(float duration)
+    {
+        AnimateTo(0f, 0f, duration);
+    }
+
+    /// <summary>向外扩大半径，alpha 保持不变（不重生籽消失用）。</summary>
+    public void ExpandTo(float targetRadius, float duration)
+    {
+        AnimateTo(targetRadius, alpha, duration);
     }
 
     /// <summary>
@@ -170,6 +209,7 @@ public sealed class PetalRing : Entity
 
         // 花瓣大小固定为 0.8 × baseRadius：籽的半径变化只影响环，不缩花瓣本身
         float currentPetalSize = petalSize;
+        float drawRadius = Math.Max(0f, radius + RadiusOffset);
 
         // 长度 0→1.5 倍，宽度 0→1 倍
         float length = currentPetalSize * 1.5f * scale;
@@ -179,7 +219,7 @@ public sealed class PetalRing : Entity
         for (int i = 0; i < petalCount; i++)
         {
             float angle = rotation + MathHelper.TwoPi * i / petalCount;
-            Vector2 position = Position + Calc.AngleToVector(angle, radius);
+            Vector2 position = Position + Calc.AngleToVector(angle, drawRadius);
 
             // 长度以花瓣根部（内侧）为锚点缩放，尖端向外伸展；宽度仍然居中缩放
             texture.Draw(

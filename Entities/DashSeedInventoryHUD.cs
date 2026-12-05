@@ -49,6 +49,10 @@ public sealed class DashSeedInventoryHUD : Entity
 
     private readonly HashSet<int> petalKinds = new();
 
+    // 进入房间时确定的花瓣种类数量；之后不随不重生籽消失而改变
+    private Level cachedLevel;
+    private int cachedPetalKinds;
+
     private readonly List<float> slotWidths = new();
 
     public DashSeedInventoryHUD()
@@ -85,6 +89,14 @@ public sealed class DashSeedInventoryHUD : Entity
     public override void Update()
     {
         base.Update();
+
+        // 是否显示花瓣数量在进入房间时一次性确定，之后不再变化
+        if (Scene is Level level && level != cachedLevel)
+        {
+            cachedLevel = level;
+            cachedPetalKinds = CountPetalKinds();
+        }
+
         SyncSlots();
         AnimateSlots();
     }
@@ -143,8 +155,8 @@ public sealed class DashSeedInventoryHUD : Entity
         queue.Clear();
 
         // 与“只有一个 dash seed 就不显示 HUD”同理：HUD 实体始终存在，
-        // 只是场上只有一种花瓣数时，不把拾取的籽加入队列，所以没有格子显示。
-        if (CountPetalKinds() <= 1)
+        // 只是进入房间时只有一种花瓣数时，不把拾取的籽加入队列，所以没有格子显示。
+        if (cachedPetalKinds <= 1)
             return;
 
         Player player = Scene?.Tracker?.GetEntity<Player>();

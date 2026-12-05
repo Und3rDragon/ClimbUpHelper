@@ -28,6 +28,7 @@ public sealed class RippleWaterfall : Entity
     private readonly float width;
     private readonly float height;
     private readonly float rippleStrength;
+    private readonly bool splashParticles;
     private readonly Color fillColor;
     private readonly Color outlineColor;
 
@@ -42,6 +43,7 @@ public sealed class RippleWaterfall : Entity
         width = data.Width;
         height = data.Height;
         rippleStrength = Math.Max(0f, data.Float("ripple_strength", 0.75f));
+        splashParticles = data.Bool("splash_particles", true);
         fillColor = data.PackColor("fill_color", new CColor(Color.LightSkyBlue, 0.3f)).Parsed();
         outlineColor = data.PackColor("outline_color", new CColor(Color.LightSkyBlue, 0.8f)).Parsed();
         Depth = data.Int("depth", -49900);
@@ -84,6 +86,23 @@ public sealed class RippleWaterfall : Entity
     public override void Update()
     {
         base.Update();
+
+        Level level = SceneAs<Level>();
+
+        if (level == null)
+            return;
+
+        // 模仿原版小瀑布 / SorbetHelper 的底部 splash 粒子，固定使用 FG Particles 层
+        if (splashParticles && !level.Transitioning && level.OnInterval(1f / 60f))
+        {
+            level.ParticlesFG.Emit(
+                Water.P_Splash,
+                1,
+                new Vector2(X + width / 2f, Y + renderHeight + 2f),
+                new Vector2(width / 2f + 4f, 2f),
+                outlineColor,
+                -MathF.PI / 2f);
+        }
 
         if (water == null || !water.Active || water.TopSurface == null)
             return;
