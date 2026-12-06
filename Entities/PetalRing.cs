@@ -32,12 +32,15 @@ public sealed class PetalRing : Entity
     private float rotation;
 
     private bool animating;
+    private bool animatingPetalScale;
     private float animTime;
     private float animDuration;
     private float animRadiusFrom;
     private float animRadiusTo;
     private float animAlphaFrom;
     private float animAlphaTo;
+    private float animPetalScaleFrom;
+    private float animPetalScaleTo;
 
     private float spinBoost;
     private float spinBoostTime;
@@ -116,9 +119,9 @@ public sealed class PetalRing : Entity
     }
 
     /// <summary>只渐变 alpha，半径保持当前值。</summary>
-    public void FadeTo(float targetAlpha, float duration)
+    public void FadeTo(float targetAlpha, float duration, bool spin = false, float targetPetalScale = -1f)
     {
-        AnimateTo(radius, targetAlpha, duration);
+        AnimateTo(radius, targetAlpha, duration, spin, targetPetalScale);
     }
 
     /// <summary>收缩到 0 并淡出。</summary>
@@ -140,14 +143,18 @@ public sealed class PetalRing : Entity
     }
 
     /// <summary>
-    /// 从当前半径/alpha 开始过渡到目标值；动画途中再次触发也不会跳变。
+    /// 从当前半径/alpha/花瓣大小开始过渡到目标值；动画途中再次触发也不会跳变。
+    /// targetPetalScale 小于 0 时保持当前花瓣大小。
     /// </summary>
-    public void AnimateTo(float targetRadius, float targetAlpha, float duration, bool spin = false)
+    public void AnimateTo(float targetRadius, float targetAlpha, float duration, bool spin = false, float targetPetalScale = -1f)
     {
         animRadiusFrom = radius;
         animAlphaFrom = alpha;
         animRadiusTo = targetRadius;
         animAlphaTo = targetAlpha;
+        animPetalScaleFrom = PetalScale;
+        animPetalScaleTo = targetPetalScale >= 0f ? targetPetalScale : PetalScale;
+        animatingPetalScale = targetPetalScale >= 0f;
         animTime = 0f;
         animDuration = Math.Max(0.01f, duration);
         animating = true;
@@ -171,8 +178,14 @@ public sealed class PetalRing : Entity
             radius = MathHelper.Lerp(animRadiusFrom, animRadiusTo, eased);
             alpha = MathHelper.Lerp(animAlphaFrom, animAlphaTo, eased);
 
+            if (animatingPetalScale)
+                PetalScale = MathHelper.Lerp(animPetalScaleFrom, animPetalScaleTo, eased);
+
             if (t >= 1f)
+            {
                 animating = false;
+                animatingPetalScale = false;
+            }
         }
 
         if (spinBoost > 0f)

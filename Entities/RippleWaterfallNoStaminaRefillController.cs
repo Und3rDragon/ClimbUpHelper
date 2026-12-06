@@ -46,12 +46,30 @@ public sealed class RippleWaterfallNoStaminaRefillController : Entity
         return false;
     }
 
-    internal static void Player_RefillStamina(On.Celeste.Player.orig_RefillStamina orig, Player self)
+    internal static void Player_Update(On.Celeste.Player.orig_Update orig, Player self)
     {
-        if (!self.Dead && PlayerInsideWaterfall(self))
-            return;
+        // 原版落地回复体力不是调用 RefillStamina()，而是在 Player.Update 里直接
+        // this.Stamina = 110f。这里记录更新前的体力/地面/瀑布状态。
+        float staminaBefore = self.Stamina;
+        bool onGroundBefore = self.OnGround();
+        bool insideBefore = PlayerInsideWaterfall(self);
 
         orig(self);
+
+        // 狼跳/快速离开瀑布的帧：更新前在瀑布内、更新后已经在瀑布外，
+        // 只检查更新后的位置会漏掉这一帧的落地回体力，因此 before/after 都要看。
+        bool insideAfter = PlayerInsideWaterfall(self);
+
+        if (self.Dead
+            || staminaBefore >= 110f
+            || self.Stamina != 110f
+            || (!onGroundBefore && !self.OnGround())
+            || (!insideBefore && !insideAfter))
+        {
+            return;
+        }
+
+        self.Stamina = staminaBefore;
     }
 
     private void UpdateColliderIfChanged()

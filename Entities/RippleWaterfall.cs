@@ -1,5 +1,7 @@
 using Celeste.Mod.Entities;
 using ChroniaHelper.Utils;
+using FMOD.Studio;
+using MonoMod.Utils;
 
 namespace ChroniaHelper.Entities;
 
@@ -29,10 +31,14 @@ public sealed class RippleWaterfall : Entity
     private readonly float height;
     private readonly float rippleStrength;
     private readonly bool splashParticles;
+    private readonly float soundVolume;
     private readonly Color fillColor;
     private readonly Color outlineColor;
 
     private Water water;
+
+    // 像原版大瀑布一样的循环水声；声源 Y 跟随相机
+    private SoundSource loopingSfx;
 
     // 实际绘制高度：接水时会吸附到水面，其余情况等于面板高度
     private float renderHeight;
@@ -44,12 +50,25 @@ public sealed class RippleWaterfall : Entity
         height = data.Height;
         rippleStrength = Math.Max(0f, data.Float("ripple_strength", 0.75f));
         splashParticles = data.Bool("splash_particles", true);
+        soundVolume = Math.Max(0f, data.Float("volume", 2f));
         fillColor = data.PackColor("fill_color", new CColor(Color.LightSkyBlue, 0.3f)).Parsed();
         outlineColor = data.PackColor("outline_color", new CColor(Color.LightSkyBlue, 0.8f)).Parsed();
         Depth = data.Int("depth", -49900);
         Tag = Tags.TransitionUpdate;
 
         Add(new DisplacementRenderHook(RenderDisplacement));
+    }
+
+    public override void Added(Scene scene)
+    {
+        base.Added(scene);
+
+        Add(loopingSfx = new SoundSource());
+        loopingSfx.Play("event:/env/local/waterfall_big_main");
+        loopingSfx.Position.X = width / 2f;
+
+        if (DynamicData.For(loopingSfx).Get("instance") is EventInstance instance)
+            instance.setVolume(soundVolume);
     }
 
     /// <summary>瀑布宽度（世界像素）。</summary>
@@ -91,6 +110,10 @@ public sealed class RippleWaterfall : Entity
 
         if (level == null)
             return;
+
+        // 声源 Y 跟随相机中心，并限制在瀑布的垂直范围内
+        if (loopingSfx != null)
+            loopingSfx.Position.Y = Calc.Clamp(level.Camera.Position.Y + 90f - Y, 0f, renderHeight);
 
         // 模仿原版小瀑布 / SorbetHelper 的底部 splash 粒子，固定使用 FG Particles 层
         if (splashParticles && !level.Transitioning && level.OnInterval(1f / 60f))

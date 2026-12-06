@@ -1,12 +1,12 @@
 # ========================== Dash Seed
 
 entities.ChroniaHelper/DashSeed.placements.name.seed=Dash Seed
-entities.ChroniaHelper/DashSeed.attributes.name.respawnable=Respawnable
-entities.ChroniaHelper/DashSeed.attributes.description.respawnable=If enabled, uses the normal strawberry seed sprite and respawns at its origin. If disabled, uses the ghost sprite and is deleted after being lost.
 entities.ChroniaHelper/DashSeed.attributes.description.spriteColor=Color of the seed sprite
 entities.ChroniaHelper/DashSeed.attributes.description.depth=Render depth of the seed. Default -12000.
 entities.ChroniaHelper/DashSeed.attributes.name.petals=Petals
 entities.ChroniaHelper/DashSeed.attributes.description.petals=Number of petals on the seed's petal ring. Must be at least 1.
+entities.ChroniaHelper/DashSeed.attributes.name.returnTime=Respawn Time
+entities.ChroniaHelper/DashSeed.attributes.description.returnTime=Seconds a picked seed takes to return to normal after being consumed.
 entities.ChroniaHelper/DashSeed.attributes.description.wiggleDuration=Duration of the wiggle animation when picked up
 entities.ChroniaHelper/DashSeed.attributes.description.wiggleFrequency=Frequency of the wiggle animation
 entities.ChroniaHelper/DashSeed.attributes.description.waveFrequency=Frequency of the floating sine wave motion
@@ -38,6 +38,8 @@ entities.ChroniaHelper/RippleWaterfall.attributes.name.depth=Depth
 entities.ChroniaHelper/RippleWaterfall.attributes.description.depth=Render depth of the waterfall. Default -49900.
 entities.ChroniaHelper/RippleWaterfall.attributes.name.splash_particles=Splash Particles
 entities.ChroniaHelper/RippleWaterfall.attributes.description.splash_particles=Whether to emit the vanilla small waterfall splash particles at the bottom. Uses the FG Particles layer.
+entities.ChroniaHelper/RippleWaterfall.attributes.name.volume=Sound Volume
+entities.ChroniaHelper/RippleWaterfall.attributes.description.volume=Volume of the looping waterfall sound. Default 2.
 
 # ========================== Ripple Waterfall No-Grab Controller
 

@@ -25,7 +25,7 @@ public sealed class DashSeedInventoryHUD : Entity
     private const float TextScale = 3.25f;     // 编号文字比格子更大，属于样式的一部分
 
     // 单个格子展开或收起所需的秒数
-    private const float AnimationDuration = 0.5f;
+    private const float AnimationDuration = 0.3f;
 
     // 软边平行四边形贴图与数字字体，只准备一次
     private static Texture2D slotTexture;

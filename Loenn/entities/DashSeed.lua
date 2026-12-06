@@ -9,7 +9,7 @@ seed.placements = {
     data = {
         depth = -12000,
         petals = 3,
-        respawnable = true,
+        returnTime = 0.5,
         spriteColor = "ffffffff",
         --wiggleDuration = 0.5,
         --wiggleFrequency = 4.0,
@@ -36,6 +36,10 @@ seed.fieldInformation = {
     petals = {
         fieldType = "integer",
         minimumValue = 1,
+    },
+    returnTime = {
+        fieldType = "number",
+        minimumValue = 0.0,
     },
     spriteColor = {
         fieldType = "color",
@@ -78,15 +82,10 @@ end
 seed.sprite = function(room, entity)
     local sprites = {}
     local x, y = entity.x or 0, entity.y or 0
-    local respawnable = entity.respawnable
-    if respawnable == nil then
-        respawnable = true
-    end
 
-    -- DashSeed 重生点的 PetalRing：半径 8，petal 大小默认 6.4；
-    -- 不重生型花瓣大小为重生型的 0.6 倍。
+    -- Normal 状态的 origin PetalRing：半径 8，petal 大小 6.4
     local radius = 8.0
-    local petalSize = 6.4 * (respawnable and 1.0 or 0.6)
+    local petalSize = 6.4
     local count = entity.petals or 3
     local length = petalSize * 1.5
     local width = petalSize
@@ -113,18 +112,14 @@ seed.sprite = function(room, entity)
         end
     end
 
-    local texture = respawnable
-        and "collectables/strawberry/seed00"
-        or "collectables/ghostberry/seed00"
-
-    table.insert(sprites, drawableSprite.fromTexture(texture, entity))
+    table.insert(sprites, drawableSprite.fromTexture("collectables/strawberry/seed00", entity))
 
     return sprites
 end
 
 seed.selection = function(room, entity)
     local x, y = entity.x or 0, entity.y or 0
-    local petalSize = 6.4 * ((entity.respawnable == false) and 0.6 or 1.0)
+    local petalSize = 6.4
     local extent = 8.0 + petalSize * 1.5
 
     return utils.rectangle(x - extent, y - extent, extent * 2, extent * 2)
