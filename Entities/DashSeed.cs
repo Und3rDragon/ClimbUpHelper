@@ -57,6 +57,9 @@ public class DashSeed : BaseEntity
     private PetalRing petalRing;
     private readonly List<DashSeed> occludedSeeds = new();
 
+    // Picked 尚未重生时就又被遮蔽：等重生完成后再转入 Occluded
+    private bool pendingOcclusion;
+
     private SeedState state = SeedState.Normal;
     private bool showOutline;
 
@@ -289,7 +292,7 @@ public class DashSeed : BaseEntity
         OccludeSamePetalSeeds();
     }
 
-    /// <summary>拾取时把同花瓣数量的其他 Normal 籽变为 Occluded。</summary>
+    /// <summary>拾取时把同花瓣数量的其他籽变为 Occluded；未重生的 Picked 籽立即重生后转入遮蔽。</summary>
     private void OccludeSamePetalSeeds()
     {
         occludedSeeds.Clear();
@@ -299,14 +302,28 @@ public class DashSeed : BaseEntity
 
         foreach (Entity entity in Scene.Entities)
         {
-            if (entity is DashSeed other
-                && other != this
-                && other.seedPetals == seedPetals
-                && other.state == SeedState.Normal
-                && !other.follower.HasLeader)
+            if (entity is not DashSeed other
+                || other == this
+                || other.seedPetals != seedPetals)
+            {
+                continue;
+            }
+
+            if (other.state == SeedState.Normal)
             {
                 other.SetState(SeedState.Occluded);
                 other.EmitOcclusionParticles();
+                occludedSeeds.Add(other);
+            }
+            else if (other.state == SeedState.Picked)
+            {
+                // 还没重生完：等它完成重生后再转入 Occluded
+                other.pendingOcclusion = true;
+                occludedSeeds.Add(other);
+            }
+            else
+            {
+                // 已经是遮蔽状态，接管到当前组里，取消遮蔽时一起恢复
                 occludedSeeds.Add(other);
             }
         }
@@ -317,11 +334,18 @@ public class DashSeed : BaseEntity
     {
         foreach (DashSeed seed in occludedSeeds)
         {
-            if (seed != null && seed.Scene != null)
+            if (seed == null || seed.Scene == null)
+                continue;
+
+            if (seed.state == SeedState.Picked)
             {
-                seed.SetState(SeedState.Normal);
-                seed.EmitOcclusionParticles();
+                // 还在重生中：取消“重生后遮蔽”，让它正常回到 Normal
+                seed.pendingOcclusion = false;
+                continue;
             }
+
+            seed.SetState(SeedState.Normal);
+            seed.EmitOcclusionParticles();
         }
 
         occludedSeeds.Clear();
@@ -394,7 +418,18 @@ public class DashSeed : BaseEntity
         if (bloom != null)
             bloom.Visible = true;
 
-        SetState(SeedState.Normal);
+        // 重生完成后，如果期间又被同花瓣籽遮蔽，则立即转入 Occluded
+        if (pendingOcclusion)
+        {
+            pendingOcclusion = false;
+            SetState(SeedState.Occluded);
+            EmitOcclusionParticles();
+        }
+        else
+        {
+            SetState(SeedState.Normal);
+        }
+
         level.Displacement.AddBurst(Position, 0.2f, 8f, 28f, 0.2f);
     }
 
