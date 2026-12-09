@@ -1,11 +1,12 @@
 # ========================== Dash Seed
 
 entities.ChroniaHelper/DashSeed.placements.name.seed=Dash Seed
-entities.ChroniaHelper/DashSeed.attributes.description.sprite=Sprite to display for the seed
 entities.ChroniaHelper/DashSeed.attributes.description.spriteColor=Color of the seed sprite
-entities.ChroniaHelper/DashSeed.attributes.description.depth=Render depth of the seed
+entities.ChroniaHelper/DashSeed.attributes.description.depth=Render depth of the seed. Default -12000.
 entities.ChroniaHelper/DashSeed.attributes.name.petals=Petals
-entities.ChroniaHelper/DashSeed.attributes.description.petals=Number of petals on the seed's petal ring (0 hides the petals and the HUD number).
+entities.ChroniaHelper/DashSeed.attributes.description.petals=Number of petals on the seed's petal ring. Must be at least 1.
+entities.ChroniaHelper/DashSeed.attributes.name.returnTime=Respawn Time
+entities.ChroniaHelper/DashSeed.attributes.description.returnTime=Seconds a picked seed takes to return to normal after being consumed.
 entities.ChroniaHelper/DashSeed.attributes.description.wiggleDuration=Duration of the wiggle animation when picked up
 entities.ChroniaHelper/DashSeed.attributes.description.wiggleFrequency=Frequency of the wiggle animation
 entities.ChroniaHelper/DashSeed.attributes.description.waveFrequency=Frequency of the floating sine wave motion
@@ -34,7 +35,11 @@ entities.ChroniaHelper/RippleWaterfall.attributes.description.outline_color=Colo
 entities.ChroniaHelper/RippleWaterfall.attributes.name.ripple_strength=Ripple Strength
 entities.ChroniaHelper/RippleWaterfall.attributes.description.ripple_strength=Strength of the ripples created on the water surface when the bottom of the waterfall touches water. Default 0.75.
 entities.ChroniaHelper/RippleWaterfall.attributes.name.depth=Depth
-entities.ChroniaHelper/RippleWaterfall.attributes.description.depth=Render depth of the waterfall. Default -9999.
+entities.ChroniaHelper/RippleWaterfall.attributes.description.depth=Render depth of the waterfall. Default -49900.
+entities.ChroniaHelper/RippleWaterfall.attributes.name.splash_particles=Splash Particles
+entities.ChroniaHelper/RippleWaterfall.attributes.description.splash_particles=Whether to emit the vanilla small waterfall splash particles at the bottom. Uses the FG Particles layer.
+entities.ChroniaHelper/RippleWaterfall.attributes.name.volume=Sound Volume
+entities.ChroniaHelper/RippleWaterfall.attributes.description.volume=Volume of the looping waterfall sound. Default 2.
 
 # ========================== Ripple Waterfall No-Grab Controller
 
@@ -50,7 +55,15 @@ entities.ChroniaHelper/RippleWaterfallNoDashRefillController.placements.name.con
 entities.ChroniaHelper/RippleWaterfallNoDashRefillController.placements.description.controller=While the player is inside any ChroniaHelper Waterfall, landing on the ground does not refill dashes.
 
 entities.ChroniaHelper/RippleWaterfallNoDashRefillController.attributes.name.inset=Edge Inset
-entities.ChroniaHelper/RippleWaterfallNoDashRefillController.attributes.description.inset=Shrinks the detection area by this many pixels on each side of the waterfall. Default 2.
+entities.ChroniaHelper/RippleWaterfallNoDashRefillController.attributes.description.inset=Shrinks the detection area by this many pixels on each side of the waterfall. Default 0.
+
+# ========================== Ripple Waterfall No Stamina Refill Controller
+
+entities.ChroniaHelper/RippleWaterfallNoStaminaRefillController.placements.name.controller=Ripple Waterfall No Stamina Refill Controller
+entities.ChroniaHelper/RippleWaterfallNoStaminaRefillController.placements.description.controller=While the player is inside any ChroniaHelper Waterfall, landing on the ground does not refill stamina.
+
+entities.ChroniaHelper/RippleWaterfallNoStaminaRefillController.attributes.name.inset=Edge Inset
+entities.ChroniaHelper/RippleWaterfallNoStaminaRefillController.attributes.description.inset=Shrinks the detection area by this many pixels on each side of the waterfall. Default 0.
 
 # ========================== Gaussian Blur (background styleground)
 

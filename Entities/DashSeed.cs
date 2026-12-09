@@ -7,65 +7,81 @@ using ChroniaHelper.Utils;
 namespace ChroniaHelper.Entities;
 
 /// <summary>
-/// 冲刺籽：行为沿用原版草莓籽，但不会与草莓合并，也没有拾取保护和停留计时。
-/// 拾取后跟随玩家，站在移动实体上会跟着走；只在玩家站上安全地面时掉落。
-///
-/// 自带一笔冲刺额度：玩家没有冲刺却仍按下冲刺键时，由最先捡起的籽替玩家起冲，
-/// 每冲一次扣一点，额度归零这颗籽掉落、由下一颗接上。
-///
-/// 面板属性：seedDashes 为每颗籽的额度，petals 为花瓣数量（重生点的花瓣环与持有队列 HUD 都显示它）。
+/// 冲刺籽，拥有三个状态：
+/// Normal：StrawberrySeed，alpha 1，花瓣环半径正常、alpha 1，可拾取。
+/// Occluded：GhostberrySeed，alpha 0.8，花瓣环半径缩小、alpha 0.6，不可拾取；解除遮蔽立即 Normal。
+/// Picked：留下 outline，花瓣环半径缩小、alpha 0.6；被消耗后经过 returnTime 回到 Normal。
+/// 所有状态切换都会加速花瓣环旋转。
 /// </summary>
 [Tracked]
 [CustomEntity("ChroniaHelper/DashSeed")]
 [ExA.Credits("Inspiration and code provided by RogerNF")]
 public class DashSeed : BaseEntity
 {
+    private enum SeedState
+    {
+        Normal,
+        Occluded,
+        Picked,
+    }
+
+    private const float NormalRadius = 8f;
+    private const float PickedRadius = 5f;
+    private const float OccludedRadius = 9f;
+    private const float NormalAlpha = 1f;
+    private const float OccludedAlpha = 0.6f;
+    private const float TransitionDuration = 0.3f;
+    private const float OriginPetalSize = 6.4f;
+
     private Sprite sprite;
+    private Sprite ghostSprite;
     private Follower follower;
     private Wiggler wiggler;
     private SineWave sine;
     private Shaker shaker;
     private VertexLight light;
     private Tween lightTween;
+    private BloomPoint bloom;
     private ParticleType burstParticle;
-    private Platform attached;
 
     private Player player;
     private Vector2 start;
 
-    // 重生点世界坐标；贴在移动平台上时会跟着平台走
-    private Vector2 Origin => start + (attached?.Position ?? Vector2.Zero);
+    // 重生点世界坐标；籽固定在面板位置，不会粘在任何移动实体上
+    private Vector2 Origin => start;
 
-    // 上一帧玩家是否在水里，用于排除「从水里起跳」
     private bool wasInWater;
 
-    // 面板指定的花瓣数量（0 = 不显示花瓣环与 HUD 数字）
     private int seedPetals;
 
-    // 重生点处的花瓣环，显示花瓣数量
     private PetalRing petalRing;
+    private readonly List<DashSeed> occludedSeeds = new();
 
-    // 面板指定的每颗籽的额度 / 这颗籽剩余的额度（耗尽即掉落）
+    // Picked 尚未重生时就又被遮蔽：等重生完成后再转入 Occluded
+    private bool pendingOcclusion;
+
+    private SeedState state = SeedState.Normal;
+    private bool showOutline;
+
+    private float returnTime;
+
     private int seedDashes = 1;
     private int remainingDashes;
-
-    // 掉落后回到原位前的固定延迟
-    private float returnTime;
 
     private int initDepth;
     private int depthOnTouch = -1000000;
 
-    // 音效变体：生成时随机取 0~3，和花瓣数量无关
     private int sfxVariant;
 
     private string pulseSfx, touchSfx, poofSfx, appearSfx;
     private string particlePath;
     private CColor spriteColor, particleColor1, particleColor2;
 
+    private Color seedColor;
+
     private float bloomAlpha;
     private float bloomRadius;
 
-    // 留在原位的虚线位置指示
     private OriginMarker marker;
     private string outlineTexture;
     private int outlineDepth;
@@ -75,32 +91,19 @@ public class DashSeed : BaseEntity
     {
         start = Position;
 
-        Depth = initDepth = data.Int("depth", -100);
-        seedPetals = Math.Max(0, data.Int("petals", 0));
+        Depth = initDepth = data.Int("depth", -12000);
+        seedPetals = Math.Max(1, data.Int("petals", 3));
         sfxVariant = Calc.Random.Next(4);
         seedDashes = data.Int("seedDashes", 1);
         remainingDashes = seedDashes;
+        returnTime = data.Float("returnTime", 0.5f).ClampMin(0f);
         outlineTexture = data.Attr("outlineTexture", "ClimbUpHelper/DashSeed/seed_outline");
         outlineDepth = data.Int("outlineDepth", 0);
         Collider = new Hitbox(12f, 12f, -6f, -6f); // TODO: 后续可开放为面板属性
 
         Add(follower = new Follower(OnGainLeader, OnLoseLeader));
         follower.FollowDelay = 0.2f;
-
-        // 切房间时籽不保留，让 HUD 播放格子收起的动画
         follower.PersistentFollow = false;
-
-        Add(new StaticMover
-        {
-            SolidChecker = solid => solid.CollideCheck(this),
-            OnAttach = platform =>
-            {
-                Depth = initDepth;
-                Collider = new Hitbox(24f, 24f, -12f, -12f);
-                attached = platform;
-                start = Position - platform.Position;
-            }
-        });
 
         Add(new PlayerCollider(OnPlayer));
 
@@ -120,9 +123,9 @@ public class DashSeed : BaseEntity
         Add(sine = new SineWave(waveFrequency, waveOffset).Randomize());
         Add(shaker = new Shaker(false));
 
-        bloomAlpha = data.Float("bloomAlpha", 1f);
+        bloomAlpha = data.Float("bloomAlpha", 0.5f);
         bloomRadius = data.Float("bloomRadius", 12f);
-        Add(new BloomPoint(bloomAlpha, bloomRadius));
+        Add(bloom = new BloomPoint(bloomAlpha, bloomRadius));
 
         CColor lightColor = data.PackColor("lightColor", CColor.White);
         int startFade = data.Int("lightStartFade", 16);
@@ -130,11 +133,21 @@ public class DashSeed : BaseEntity
         Add(light = new VertexLight(lightColor.color, lightColor.alpha, startFade, endFade));
         Add(lightTween = light.CreatePulseTween());
 
-        sprite = GFX.SpriteBank.Create(data.Attr("sprite", "ghostberrySeed"));
+        spriteColor = data.PackColor("spriteColor", new CColor(Color.White, 1f));
+        seedColor = spriteColor.Parsed();
+
+        // Normal / Picked：普通草莓籽，alpha 1
+        sprite = GFX.SpriteBank.Create("strawberrySeed");
+        sprite.Color = new Color(seedColor.R, seedColor.G, seedColor.B, 1f);
         sprite.Position = new Vector2(sine.Value * 2f, sine.ValueOverTwo);
-        spriteColor = data.PackColor("spriteColor", new CColor(Color.White, 0.8f));
-        sprite.Color = spriteColor.Parsed();
         Add(sprite);
+
+        // Occluded：ghost 籽，alpha 1（本体不做 alpha 变化）
+        ghostSprite = GFX.SpriteBank.Create("ghostberrySeed");
+        ghostSprite.Color = new Color(seedColor.R, seedColor.G, seedColor.B, 1f);
+        ghostSprite.Position = sprite.Position;
+        ghostSprite.Visible = false;
+        Add(ghostSprite);
 
         pulseSfx = data.Attr("pulseSfx", "event:/game/general/seed_pulse");
         touchSfx = data.Attr("touchSfx", "event:/game/general/seed_touch");
@@ -144,11 +157,9 @@ public class DashSeed : BaseEntity
         particlePath = data.Attr("particleSprite", "particles/shatter");
         particleColor1 = data.PackColor("particleColor1", CColor.White);
         particleColor2 = data.PackColor("particleColor2", new CColor(Color.Gray));
-
-        returnTime = data.Float("returnTime", 0.3f).ClampMin(0f);
     }
 
-    /// <summary>面板填写的花瓣数量，也是持有队列 HUD 显示的数字。</summary>
+    /// <summary>面板填写的花瓣数量。</summary>
     public int Petals => seedPetals;
 
     public override void Added(Scene scene)
@@ -158,29 +169,23 @@ public class DashSeed : BaseEntity
         marker = new OriginMarker(GFX.Game[outlineTexture], start, outlineDepth);
         scene.Add(marker);
 
-        // 重生点处用花瓣环显示花瓣数量；透明度、bloom 跟籽本体一致
-        // 运行时构造的环 trigger_range 固定为 0，不会变成触发式绽放
-        petalRing = new PetalRing(Origin, seedPetals, initDepth, spriteColor.alpha, bloomAlpha, bloomRadius);
+        petalRing = new PetalRing(
+            Origin,
+            NormalRadius,
+            OriginPetalSize,
+            seedPetals,
+            initDepth,
+            NormalAlpha,
+            bloomAlpha,
+            bloomRadius);
+
         scene.Add(petalRing);
 
-        // 房间里有籽就有 HUD：由本房间的第一颗籽创建；HUD 是 Global，切房间、死亡重载都不会被卸载
-        if (IsFirstSeedInRoom(scene) && !DashSeedInventoryHUD.ExistsIn(scene))
+        // 房间里有籽就有 HUD：由第一颗籽创建；HUD 是 Global，切房间、死亡重载都不会被卸载
+        if (!DashSeedInventoryHUD.ExistsIn(scene))
             scene.Add(new DashSeedInventoryHUD());
-    }
 
-    /// <summary>本籽是否是当前房间里第一颗被加入场景的籽。</summary>
-    private bool IsFirstSeedInRoom(Scene scene)
-    {
-        if (scene is not Level level)
-            return true;
-
-        foreach (Entity entity in scene.Entities)
-        {
-            if (entity is DashSeed other && other != this && level.IsInBounds(other.Origin))
-                return false;
-        }
-
-        return true;
+        SetState(SeedState.Normal, false);
     }
 
     public override void Awake(Scene scene)
@@ -191,11 +196,12 @@ public class DashSeed : BaseEntity
         float phase = 1f - (float)seedPetals / (scene.Tracker.CountEntities<DashSeed>() + 1f);
         phase = Calc.Clamp(0.25f + phase * 0.75f, 0f, 1f);
         sprite.PlayOffset("idle", phase);
+        ghostSprite.PlayOffset("idle", phase);
 
-        // 播到第 19 帧时闪光、发粒子和音效
+        // 播到第 19 帧时闪光、发粒子和音效（只对普通草莓籽）
         sprite.OnFrameChange = _ =>
         {
-            if (Visible && sprite.CurrentAnimationID == "idle" && sprite.CurrentAnimationFrame == 19)
+            if (Visible && state != SeedState.Occluded && sprite.CurrentAnimationID == "idle" && sprite.CurrentAnimationFrame == 19)
             {
                 Audio.Play(pulseSfx, Position, "count", (float)sfxVariant);
                 lightTween.Start();
@@ -210,21 +216,221 @@ public class DashSeed : BaseEntity
     {
         base.Update();
 
-        UpdateLosing();
-        UpdateDash();
+        Vector2 spritePosition = new Vector2(sine.Value * 2f, sine.ValueOverTwo) + shaker.Value;
+        sprite.Position = spritePosition;
+        ghostSprite.Position = spritePosition;
 
-        // 籽被带走后，原位留下一圈位置指示
         if (marker != null)
         {
             marker.Position = Origin;
-            marker.Visible = follower.HasLeader || !Visible;
+            marker.Visible = showOutline && (follower.HasLeader || !Visible);
         }
 
-        // 花瓣环钉在重生点：位置跟重生点走，不跟籽走
         if (petalRing != null)
             petalRing.Position = Origin;
 
-        sprite.Position = new Vector2(sine.Value * 2f, sine.ValueOverTwo) + shaker.Value;
+        // 遮蔽状态不可拾取，也不执行失去/冲刺逻辑
+        if (state == SeedState.Occluded)
+            return;
+
+        UpdateLosing();
+        UpdateDash();
+    }
+
+    /// <summary>切换三态并同步 sprite、花瓣环、outline、拾取判定。</summary>
+    private void SetState(SeedState newState, bool spin = true)
+    {
+        state = newState;
+
+        switch (newState)
+        {
+            case SeedState.Normal:
+                sprite.Visible = true;
+                ghostSprite.Visible = false;
+                Collidable = true;
+                showOutline = false;
+
+                if (spin)
+                    petalRing?.AnimateTo(NormalRadius, NormalAlpha, TransitionDuration, true, 1f);
+                else if (petalRing != null)
+                    petalRing.PetalScale = 1f;
+
+                break;
+
+            case SeedState.Occluded:
+                sprite.Visible = false;
+                ghostSprite.Visible = true;
+                Collidable = false;
+                showOutline = false;
+
+                // Occluded: 半径 +1、花瓣 alpha 0.6、花瓣大小 0.7
+                petalRing?.AnimateTo(OccludedRadius, OccludedAlpha, TransitionDuration, spin, 0.8f);
+                break;
+
+            case SeedState.Picked:
+                sprite.Visible = true;
+                ghostSprite.Visible = false;
+                Collidable = false;
+                showOutline = true;
+
+                petalRing?.AnimateTo(PickedRadius, OccludedAlpha, TransitionDuration, spin, 1f);
+                break;
+        }
+    }
+
+    private void OnPlayer(Player player)
+    {
+        if (state != SeedState.Normal)
+            return;
+
+        Audio.Play(touchSfx, Position, "count", (float)sfxVariant);
+        this.player = player;
+        player.Leader.GainFollower(follower);
+        Depth = depthOnTouch;
+
+        SetState(SeedState.Picked);
+        OccludeSamePetalSeeds();
+    }
+
+    /// <summary>拾取时把同花瓣数量的其他籽变为 Occluded；未重生的 Picked 籽立即重生后转入遮蔽。</summary>
+    private void OccludeSamePetalSeeds()
+    {
+        occludedSeeds.Clear();
+
+        if (Scene == null)
+            return;
+
+        foreach (Entity entity in Scene.Entities)
+        {
+            if (entity is not DashSeed other
+                || other == this
+                || other.seedPetals != seedPetals)
+            {
+                continue;
+            }
+
+            if (other.state == SeedState.Normal)
+            {
+                other.SetState(SeedState.Occluded);
+                other.EmitOcclusionParticles();
+                occludedSeeds.Add(other);
+            }
+            else if (other.state == SeedState.Picked)
+            {
+                // 还没重生完：等它完成重生后再转入 Occluded
+                other.pendingOcclusion = true;
+                occludedSeeds.Add(other);
+            }
+            else
+            {
+                // 已经是遮蔽状态，接管到当前组里，取消遮蔽时一起恢复
+                occludedSeeds.Add(other);
+            }
+        }
+    }
+
+    /// <summary>不再被遮蔽时立即全部恢复 Normal。</summary>
+    private void RestoreOccludedSeeds()
+    {
+        foreach (DashSeed seed in occludedSeeds)
+        {
+            if (seed == null || seed.Scene == null)
+                continue;
+
+            if (seed.state == SeedState.Picked)
+            {
+                // 还在重生中：取消“重生后遮蔽”，让它正常回到 Normal
+                seed.pendingOcclusion = false;
+                continue;
+            }
+
+            seed.SetState(SeedState.Normal);
+            seed.EmitOcclusionParticles();
+        }
+
+        occludedSeeds.Clear();
+    }
+
+    /// <summary>遮蔽发生/解除时在籽的位置发射 3 颗粒子。</summary>
+    private void EmitOcclusionParticles()
+    {
+        if (level == null || burstParticle == null)
+            return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            float angle = Calc.Random.NextFloat(MathHelper.TwoPi);
+            level.ParticlesFG.Emit(burstParticle, 1, Position + Calc.AngleToVector(angle, 4f), Vector2.Zero, angle);
+        }
+    }
+
+    private void OnGainLeader()
+    {
+        wiggler.Start();
+        remainingDashes = seedDashes;
+    }
+
+    private void OnLoseLeader()
+    {
+        if (state != SeedState.Picked)
+            return;
+
+        RestoreOccludedSeeds();
+        Add(new Coroutine(ReturnRoutine()));
+    }
+
+    /// <summary>Picked 被消耗：经过 returnTime 后回到 Normal。</summary>
+    private IEnumerator ReturnRoutine()
+    {
+        Audio.Play(poofSfx, Position);
+        Collidable = false;
+        sprite.Scale = Vector2.One * 2f;
+        yield return 0.05f;
+        Input.Rumble(RumbleStrength.Medium, RumbleLength.Medium);
+
+        for (int i = 0; i < 6; i++)
+        {
+            float angle = Calc.Random.NextFloat(MathHelper.TwoPi);
+            level.ParticlesFG.Emit(burstParticle, 1, Position + Calc.AngleToVector(angle, 4f), Vector2.Zero, angle);
+        }
+
+        Visible = false;
+        Depth = initDepth;
+
+        if (light != null)
+            light.Visible = false;
+
+        if (bloom != null)
+            bloom.Visible = false;
+
+        yield return returnTime;
+
+        Audio.Play(appearSfx, Position, "count", (float)sfxVariant);
+
+        Position = Origin;
+        shaker.ShakeFor(0.4f, false);
+        sprite.Scale = Vector2.One;
+        Visible = true;
+
+        if (light != null)
+            light.Visible = true;
+
+        if (bloom != null)
+            bloom.Visible = true;
+
+        // 重生完成后，如果期间又被同花瓣籽遮蔽，则立即转入 Occluded
+        if (pendingOcclusion)
+        {
+            pendingOcclusion = false;
+            SetState(SeedState.Occluded);
+            EmitOcclusionParticles();
+        }
+        else
+        {
+            SetState(SeedState.Normal);
+        }
+
+        level.Displacement.AddBurst(Position, 0.2f, 8f, 28f, 0.2f);
     }
 
     private void UpdateLosing()
@@ -235,13 +441,9 @@ public class DashSeed : BaseEntity
         bool inWater = player.CollideCheck<Water>();
 
         // 与原版草莓的收集条件一致：OnSafeGround（安全地面）+ OnGround（脚下真的有 Solid / JumpThru）。
-        // 水虽然也是 safe ground，但不算地面，所以游泳、水中冲刺这些帧 OnGround 为 false，籽不会误掉。
         bool onSafeGround = player.OnSafeGround && player.OnGround();
 
         // 原版草莓籽在玩家「接触过安全地面后起跳」的向上速度时也会掉。
-        // OnSafeGround 是 Player.Update 开头的快照，起跳那一帧它仍然是 true，正好能抓到这一帧；
-        // OnSafeGround 为 false 时（非 safe ground）这条不生效；水里用当前/上一帧的水体碰撞排除，
-        // 避免游泳上浮或从水里起跳时误掉。
         bool jumpedFromSafeGround = player.Speed.Y < 0f
             && player.OnSafeGround
             && !inWater
@@ -330,61 +532,12 @@ public class DashSeed : BaseEntity
         return false;
     }
 
-    private void OnPlayer(Player player)
+    public override void Removed(Scene scene)
     {
-        Audio.Play(touchSfx, Position, "count", (float)sfxVariant);
-        this.player = player;
-        player.Leader.GainFollower(follower);
-        Collidable = false;
-        Depth = depthOnTouch;
+        base.Removed(scene);
 
-        // 被拾取时花瓣环缩小、变淡
-        petalRing?.PlayPickupAnimation();
-    }
-
-    private void OnGainLeader()
-    {
-        wiggler.Start();
-        remainingDashes = seedDashes;
-    }
-
-    private void OnLoseLeader()
-    {
-        Add(new Coroutine(ReturnRoutine()));
-    }
-
-    /// <summary>掉落后飞回初始位置复原。</summary>
-    private IEnumerator ReturnRoutine()
-    {
-        Audio.Play(poofSfx, Position);
-        Collidable = false;
-        sprite.Scale = Vector2.One * 2f;
-        yield return 0.05f;
-        Input.Rumble(RumbleStrength.Medium, RumbleLength.Medium);
-
-        for (int i = 0; i < 6; i++)
-        {
-            float angle = Calc.Random.NextFloat(MathHelper.TwoPi);
-            level.ParticlesFG.Emit(burstParticle, 1, Position + Calc.AngleToVector(angle, 4f), Vector2.Zero, angle);
-        }
-
-        Visible = false;
-        Depth = initDepth;
-
-        yield return returnTime;
-
-        Audio.Play(appearSfx, Position, "count", (float)sfxVariant);
-
-        Position = start;
-        if (attached != null)
-            Position += attached.Position;
-
-        shaker.ShakeFor(0.4f, false);
-        sprite.Scale = Vector2.One;
-        Visible = true;
-        Collidable = true;
-        petalRing?.ResetPickupAnimation();
-        level.Displacement.AddBurst(Position, 0.2f, 8f, 28f, 0.2f);
+        marker?.RemoveSelf();
+        petalRing?.RemoveSelf();
     }
 
     private ParticleType CreateBurstParticle(string path, Color color1, Color color2) => new ParticleType

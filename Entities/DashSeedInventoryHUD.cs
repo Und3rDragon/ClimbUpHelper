@@ -25,7 +25,7 @@ public sealed class DashSeedInventoryHUD : Entity
     private const float TextScale = 3.25f;     // 编号文字比格子更大，属于样式的一部分
 
     // 单个格子展开或收起所需的秒数
-    private const float AnimationDuration = 0.5f;
+    private const float AnimationDuration = 0.3f;
 
     // 软边平行四边形贴图与数字字体，只准备一次
     private static Texture2D slotTexture;
@@ -46,6 +46,12 @@ public sealed class DashSeedInventoryHUD : Entity
     private readonly List<DashSeed> activeSeeds = new();
 
     private readonly List<DashSeed> queue = new();
+
+    private readonly HashSet<int> petalKinds = new();
+
+    // 进入房间时确定的花瓣种类数量；之后不随不重生籽消失而改变
+    private Level cachedLevel;
+    private int cachedPetalKinds;
 
     private readonly List<float> slotWidths = new();
 
@@ -83,6 +89,14 @@ public sealed class DashSeedInventoryHUD : Entity
     public override void Update()
     {
         base.Update();
+
+        // 是否显示花瓣数量在进入房间时一次性确定，之后不再变化
+        if (Scene is Level level && level != cachedLevel)
+        {
+            cachedLevel = level;
+            cachedPetalKinds = CountPetalKinds();
+        }
+
         SyncSlots();
         AnimateSlots();
     }
@@ -121,7 +135,7 @@ public sealed class DashSeedInventoryHUD : Entity
 
             float textAlpha = Math.Max(2f * progress - 1f, 0f);
 
-            if (textAlpha > 0f && slot.Seed != null && slot.Seed.Petals > 0)
+            if (textAlpha > 0f && slot.Seed != null)
             {
                 DrawNumber(slot.Seed.Petals, x + width / 2f, OffsetY + SlotHeight / 2f, textAlpha);
             }
@@ -135,10 +149,15 @@ public sealed class DashSeedInventoryHUD : Entity
         }
     }
 
-    /// <summary>按跟随顺序（先捡起的在前）收集当前持有的籽。</summary>
+    /// <summary>按跟随顺序收集当前持有的籽；场上只有一种花瓣数时不加入 HUD。</summary>
     private void BuildQueue()
     {
         queue.Clear();
+
+        // 与“只有一个 dash seed 就不显示 HUD”同理：HUD 实体始终存在，
+        // 只是进入房间时只有一种花瓣数时，不把拾取的籽加入队列，所以没有格子显示。
+        if (cachedPetalKinds <= 1)
+            return;
 
         Player player = Scene?.Tracker?.GetEntity<Player>();
 
@@ -147,10 +166,26 @@ public sealed class DashSeedInventoryHUD : Entity
 
         foreach (Follower follower in player.Leader.Followers)
         {
-            // 花瓣数量为 0 的籽不进 HUD
-            if (follower.Entity is DashSeed seed && seed.Petals > 0)
+            if (follower.Entity is DashSeed seed)
                 queue.Add(seed);
         }
+    }
+
+    /// <summary>当前房间里出现了多少种不同的花瓣数量（包括 0）。</summary>
+    private int CountPetalKinds()
+    {
+        petalKinds.Clear();
+
+        if (Scene == null)
+            return 0;
+
+        foreach (Entity entity in Scene.Entities)
+        {
+            if (entity is DashSeed seed)
+                petalKinds.Add(seed.Petals);
+        }
+
+        return petalKinds.Count;
     }
 
     private void SyncSlots()

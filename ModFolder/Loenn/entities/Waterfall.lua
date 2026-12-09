@@ -15,6 +15,8 @@ waterfall.placements = {
         fill_color = "87cefa4d",
         outline_color = "87cefacc",
         ripple_strength = 0.75,
+        splash_particles = true,
+        volume = 2.0,
         depth = -49900,
     },
 }
@@ -22,7 +24,7 @@ waterfall.placements = {
 waterfall.fieldOrder = {
     "x", "y",
     "width", "height",
-    "fill_color", "outline_color", "ripple_strength", "depth",
+    "fill_color", "outline_color", "ripple_strength", "splash_particles", "volume", "depth",
 }
 
 waterfall.fieldInformation = {
@@ -35,6 +37,10 @@ waterfall.fieldInformation = {
         useAlpha = true,
     },
     ripple_strength = {
+        fieldType = "number",
+        minimumValue = 0.0,
+    },
+    volume = {
         fieldType = "number",
         minimumValue = 0.0,
     },
