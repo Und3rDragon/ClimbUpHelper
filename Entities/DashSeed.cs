@@ -92,14 +92,14 @@ public class DashSeed : BaseEntity
         start = Position;
 
         Depth = initDepth = data.Int("depth", -12000);
-        seedPetals = Math.Max(1, data.Int("petals", 3));
+        seedPetals = data.Int("petals", 3).ClampMin(1);
         sfxVariant = Calc.Random.Next(4);
-        seedDashes = data.Int("seedDashes", 1);
+        seedDashes = data.Int("seedDashes", 1).ClampMin(1); // Temporary clamped for now
         remainingDashes = seedDashes;
         returnTime = data.Float("returnTime", 0.5f).ClampMin(0f);
         outlineTexture = data.Attr("outlineTexture", "ClimbUpHelper/DashSeed/seed_outline");
         outlineDepth = data.Int("outlineDepth", 0);
-        Collider = new Hitbox(12f, 12f, -6f, -6f); // TODO: 后续可开放为面板属性
+        Collider = new Hitbox(12f, 12f, -6f, -6f); // 可开放，暂时不开放
 
         Add(follower = new Follower(OnGainLeader, OnLoseLeader));
         follower.FollowDelay = 0.2f;

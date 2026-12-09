@@ -37,12 +37,10 @@ waterfall.fieldInformation = {
         useAlpha = true,
     },
     ripple_strength = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     volume = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     depth = require("mods").requireFromPlugin("helpers.field_options", "ChroniaHelper").depths,
 }

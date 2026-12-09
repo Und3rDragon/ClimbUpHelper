@@ -12,6 +12,12 @@ controller.placements = {
     }
 }
 
+controller.fieldInformation = {
+    inset = {
+        fieldType = "integer",
+    },
+}
+
 controller.fieldOrder = {
     "x", "y",
     "inset"

@@ -1,4 +1,5 @@
 using Celeste.Mod.Entities;
+using ChroniaHelper.Utils;
 
 namespace ChroniaHelper.Entities;
 
@@ -9,6 +10,17 @@ namespace ChroniaHelper.Entities;
 [CustomEntity("ChroniaHelper/RippleWaterfallNoDashRefillController")]
 public sealed class RippleWaterfallNoDashRefillController : Entity
 {
+    [ExA.SelectiveLoadHook]
+    public static void Load()
+    {
+        On.Celeste.Player.Update += Player_Update;
+    }
+    [ExA.SelectiveUnloadHook]
+    public static void Unload()
+    {
+        On.Celeste.Player.Update -= Player_Update;
+    }
+
     private readonly List<Rectangle> volumes = new();
     private readonly List<Rectangle> scratch = new();
     private readonly int inset;
@@ -19,10 +31,12 @@ public sealed class RippleWaterfallNoDashRefillController : Entity
         Visible = false;
 
         // 左右各收缩 inset 像素，避免擦边就被判定为在瀑布里
-        inset = Math.Max(0, data.Int("inset", 0));
+        inset = data.Int("inset", 0).ClampMin(0);
 
         // 比 Player（Depth 0）先更新，保证本帧判定体积是最新的
         Depth = 1;
+
+        Ldm.LoadHookWithMethod(this, Load);
     }
 
     public override void Update()

@@ -1,4 +1,5 @@
 using Celeste.Mod.Backdrops;
+using ChroniaHelper.Utils;
 using Microsoft.Xna.Framework.Graphics;
 
 namespace ChroniaHelper.Backdrops;
@@ -35,12 +36,10 @@ public class GaussianBlurBackdrop : Backdrop
 
     public GaussianBlurBackdrop(BinaryPacker.Element data)
     {
-        mode = data.Attr("mode", "additive").Equals("alpha", StringComparison.OrdinalIgnoreCase)
-            ? BlendMode.Alpha
-            : BlendMode.Additive;
-        strength = Math.Max(0f, data.AttrFloat("strength", 1f));
-        blur = Math.Max(0.1f, data.AttrFloat("blur", 1f));
-        alpha = Calc.Clamp(data.AttrFloat("alpha", 1f), 0f, 1f);
+        mode = (BlendMode)data.AttrInt("mode", 0);
+        strength = data.AttrFloat("strength", 1f).Clamp(0f, 1f);
+        blur = data.AttrFloat("blur", 1f).Clamp(0.1f, 4f);
+        alpha = data.AttrFloat("alpha", 1f).Clamp(0f, 1f);
 
         // 这个 styleground 自己不用 SpriteBatch；Render 里会结束/重开 batch 做 render target 操作
         UseSpritebatch = false;

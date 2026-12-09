@@ -1,4 +1,5 @@
 using Celeste.Mod.Entities;
+using ChroniaHelper.Utils;
 using MonoMod.Utils;
 
 namespace ChroniaHelper.Entities;
@@ -20,7 +21,7 @@ public sealed class RippleWaterfallNoGrabController : Entity
         Visible = false;
 
         // 左右各收缩 inset 像素，避免擦边就被判定为在瀑布里
-        inset = Math.Max(0, data.Int("inset", 2));
+        inset = data.Int("inset", 2).ClampMin(0);
 
         // 只阻止「开始攀爬」；本实体的判定体积铺在瀑布上时才生效
         Add(new ClimbBlocker(true));

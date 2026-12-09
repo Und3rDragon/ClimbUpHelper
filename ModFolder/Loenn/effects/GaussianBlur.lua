@@ -5,7 +5,7 @@ gaussianBlur.canBackground = true
 gaussianBlur.canForeground = true
 
 gaussianBlur.defaultData = {
-    mode = "additive",
+    mode = 0,
     strength = 1.0,
     alpha = 1.0,
     blur = 1.0,
@@ -19,22 +19,20 @@ gaussianBlur.fieldOrder = {
 gaussianBlur.fieldInformation = {
     mode = {
         options = {
-            { "Additive", "additive" },
-            { "Alpha Blend", "alpha" },
+            ["Additive"] = 0,
+            ["Alpha"] = 1,
         },
+        fieldType = "integer",
         editable = false,
     },
     strength = {
-        fieldType = "number",
         minimumValue = 0.0,
     },
     alpha = {
-        fieldType = "number",
         minimumValue = 0.0,
         maximumValue = 1.0,
     },
     blur = {
-        fieldType = "number",
         minimumValue = 0.1,
         maximumValue = 4.0,
     },

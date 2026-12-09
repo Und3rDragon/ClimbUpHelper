@@ -25,18 +25,8 @@ namespace ClimbUpHelper
             Instance = this;
         }
 
-        public override void Load()
-        {
-            // 瀑布内不回复冲刺
-            On.Celeste.Player.Update += ChroniaHelper.Entities.RippleWaterfallNoDashRefillController.Player_Update;
-            // 瀑布内落地不回复体力
-            On.Celeste.Player.Update += ChroniaHelper.Entities.RippleWaterfallNoStaminaRefillController.Player_Update;
-        }
+        public override void Load() { }
 
-        public override void Unload()
-        {
-            On.Celeste.Player.Update -= ChroniaHelper.Entities.RippleWaterfallNoDashRefillController.Player_Update;
-            On.Celeste.Player.Update -= ChroniaHelper.Entities.RippleWaterfallNoStaminaRefillController.Player_Update;
-        }
+        public override void Unload() { }
     }
 }

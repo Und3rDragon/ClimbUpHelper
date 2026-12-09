@@ -28,27 +28,20 @@ petalRing.fieldOrder = {
 
 petalRing.fieldInformation = {
     radius = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     petal_size = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     petal_count = {
         fieldType = "integer",
         minimumValue = 1,
     },
-    rotation_speed = {
-        fieldType = "number",
-    },
     bloom_alpha = {
-        fieldType = "number",
         minimumValue = 0.0,
         maximumValue = 1.0,
     },
     alpha = {
-        fieldType = "number",
         minimumValue = 0.0,
         maximumValue = 1.0,
     },

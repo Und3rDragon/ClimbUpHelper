@@ -38,11 +38,9 @@ seed.fieldInformation = {
         minimumValue = 1,
     },
     returnTime = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     spriteColor = {
-        fieldType = "color",
         useAlpha = true,
     },
     lightColor = {
