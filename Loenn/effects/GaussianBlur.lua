@@ -1,5 +1,6 @@
 local gaussianBlur = {}
 
+-- [DEPRECATED] GaussianBlur is deprecated and kept for compatibility.
 gaussianBlur.name = "ChroniaHelper/GaussianBlur"
 gaussianBlur.canBackground = true
 gaussianBlur.canForeground = true

@@ -4,22 +4,18 @@ namespace ChroniaHelper.Entities;
 
 /// <summary>
 /// 瀑布内玩家落地、游泳都不回复冲刺。
-/// 判定体积 = 房间里每个 Waterfall 的范围（按 inset 左右收窄）。
+/// 判定体积 = 房间里每个 Waterfall 的范围。
 /// </summary>
 [CustomEntity("ChroniaHelper/RippleWaterfallNoDashRefillController")]
 public sealed class RippleWaterfallNoDashRefillController : Entity
 {
     private readonly List<Rectangle> volumes = new();
     private readonly List<Rectangle> scratch = new();
-    private readonly int inset;
 
     public RippleWaterfallNoDashRefillController(EntityData data, Vector2 offset)
         : base(data.Position + offset)
     {
         Visible = false;
-
-        // 左右各收缩 inset 像素，避免擦边就被判定为在瀑布里
-        inset = Math.Max(0, data.Int("inset", 0));
 
         // 比 Player（Depth 0）先更新，保证本帧判定体积是最新的
         Depth = 1;
@@ -80,14 +76,14 @@ public sealed class RippleWaterfallNoDashRefillController : Entity
             if (entity is not RippleWaterfall waterfall || !waterfall.Active)
                 continue;
 
-            float judgedWidth = waterfall.Width - inset * 2f;
+            float judgedWidth = waterfall.Width;
             float judgedHeight = waterfall.RenderedHeight;
 
             if (judgedWidth <= 0f || judgedHeight <= 0f)
                 continue;
 
             scratch.Add(new Rectangle(
-                (int)MathF.Floor(waterfall.X + inset),
+                (int)MathF.Floor(waterfall.X),
                 (int)MathF.Floor(waterfall.Y),
                 (int)MathF.Ceiling(judgedWidth),
                 (int)MathF.Ceiling(judgedHeight)));

@@ -10,8 +10,12 @@ namespace ChroniaHelper.Entities;
 /// 之后切房间、死亡重载都不再创建或卸载。样式固定，不读实体属性。
 /// </summary>
 [Tracked]
+[System.Obsolete("Deprecated: DashSeed HUD 已停用，代码保留但不再使用。")]
 public sealed class DashSeedInventoryHUD : Entity
 {
+    // [DEPRECATED] HUD 已弃用，默认停用；改回 true 也不会再由 DashSeed 创建。
+    public static bool Enabled = false;
+
     // 布局与样式（格子宽高、间距、斜边、描边都在这里调）
     private const float ScreenWidth = 1920f;
     private const float SlotWidth = 96f;
@@ -90,6 +94,14 @@ public sealed class DashSeedInventoryHUD : Entity
     {
         base.Update();
 
+        if (!Enabled)
+        {
+            Visible = false;
+            return;
+        }
+
+        Visible = true;
+
         // 是否显示花瓣数量在进入房间时一次性确定，之后不再变化
         if (Scene is Level level && level != cachedLevel)
         {
@@ -103,7 +115,7 @@ public sealed class DashSeedInventoryHUD : Entity
 
     public override void Render()
     {
-        if (slots.Count == 0)
+        if (!Enabled || slots.Count == 0)
             return;
 
         // 每个格子的宽度同时用于居中计算与绘制

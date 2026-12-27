@@ -34,7 +34,7 @@ seed.placements = {
 seed.fieldInformation = {
     depth = require("mods").requireFromPlugin("helpers.field_options", "ChroniaHelper").depths,
     petals = {
-        fieldType = "integer",
+        fieldType = "number",
         minimumValue = 1,
     },
     returnTime = {
@@ -91,24 +91,40 @@ seed.sprite = function(room, entity)
     local width = petalSize
     local baseRotation = initialRotation(x, y)
 
-    for i = 0, count - 1 do
-        local angle = baseRotation + (i / count) * math.pi * 2
-        local px = x + math.cos(angle) * radius
-        local py = y + math.sin(angle) * radius
+    if count > 0 then
+        local baseCount = math.floor(count)
+        local fraction = count - baseCount
+        local step = math.pi * 2 / count
+        local extraRotation = 2 * (count - 1) * math.pi / math.max(count, 1)
+        local startAngle = baseRotation + extraRotation
 
-        local sprite = drawableSprite.fromTexture("ClimbUpHelper/particles/petal", {
-            x = px,
-            y = py,
-            rotation = angle + math.pi / 2,
-            scaleX = width / 16,
-            scaleY = length / 16,
-            justificationX = 0.5,
-            justificationY = 1.0,
-        })
+        local function addPetal(index, petalAlpha, petalSizeScale)
+            local angle = startAngle + step * index
+            local px = x + math.cos(angle) * radius
+            local py = y + math.sin(angle) * radius
 
-        if sprite then
-            sprite:setAlpha(1.0)
-            table.insert(sprites, sprite)
+            local sprite = drawableSprite.fromTexture("ClimbUpHelper/particles/petal", {
+                x = px,
+                y = py,
+                rotation = angle + math.pi / 2,
+                scaleX = (width * petalSizeScale) / 16,
+                scaleY = (length * petalSizeScale) / 16,
+                justificationX = 0.5,
+                justificationY = 1.0,
+            })
+
+            if sprite then
+                sprite:setAlpha(petalAlpha)
+                table.insert(sprites, sprite)
+            end
+        end
+
+        for i = 0, baseCount - 1 do
+            addPetal(i, 1.0, 1.0)
+        end
+
+        if fraction > 0.0001 then
+            addPetal(baseCount, fraction, fraction)
         end
     end
 

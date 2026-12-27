@@ -33,6 +33,31 @@ public class DashSeed : BaseEntity
     private const float TransitionDuration = 0.3f;
     private const float OriginPetalSize = 6.4f;
 
+    // 跟随玩家时的小花瓣环
+    private const float FollowRadius = 4.5f;
+    private const float FollowPetalSize = 3.8f;
+
+    // 队首（最先拾取的那颗）的跟随花瓣环半径和花瓣大小更大，其余籽的 alpha 为 0.4
+    private const float FollowHeadRadius = 6.5f;
+    private const float FollowHeadPetalScale = 1.2f;
+    private const float FollowOtherAlpha = 0.4f;
+
+    // 跟随花瓣环展开/收起动画时长
+    private const float FollowRingExpandDuration = 0.25f;
+    private const float FollowRingCollapseDuration = 0.25f;
+
+    // [DEPRECATED] 以下自动间距/避让参数仅由已停用的跟随逻辑使用；代码保留待调。
+    private const float FollowMinSeparation = 16f;
+
+    // [DEPRECATED] 沿轨迹搜索目标时的步长（PastPoints 点数；每点约 3px）
+    private const int FollowSearchStep = 1;
+
+    // [DEPRECATED] 队首临时槽位间距
+    private const int FollowHeadPointStep = 5;
+
+    // [DEPRECATED] 临时跟随速率；原版 Leader 使用自己的 1 - 0.01^dt。
+    private const float FollowEaseRate = 4.60517f;
+
     private Sprite sprite;
     private Sprite ghostSprite;
     private Follower follower;
@@ -52,9 +77,17 @@ public class DashSeed : BaseEntity
 
     private bool wasInWater;
 
-    private int seedPetals;
+    private float seedPetals;
 
     private PetalRing petalRing;
+    private PetalRing followRing;
+    private bool followRingShown;
+    private float followRingTargetRadius = FollowRadius;
+    private float followRingTargetAlpha = NormalAlpha;
+    private float followRingTargetPetalScale = 1f;
+
+    // [DEPRECATED] 非队首籽的目标槽位；仅由已停用的自动间距逻辑使用。
+    private int followTargetIndex = -1;
     private readonly List<DashSeed> occludedSeeds = new();
 
     // Picked 尚未重生时就又被遮蔽：等重生完成后再转入 Occluded
@@ -92,7 +125,7 @@ public class DashSeed : BaseEntity
         start = Position;
 
         Depth = initDepth = data.Int("depth", -12000);
-        seedPetals = Math.Max(1, data.Int("petals", 3));
+        seedPetals = Math.Max(1f, data.Float("petals", 3f));
         sfxVariant = Calc.Random.Next(4);
         seedDashes = data.Int("seedDashes", 1);
         remainingDashes = seedDashes;
@@ -104,6 +137,8 @@ public class DashSeed : BaseEntity
         Add(follower = new Follower(OnGainLeader, OnLoseLeader));
         follower.FollowDelay = 0.2f;
         follower.PersistentFollow = false;
+        // 恢复原版 Leader 跟随：由 Leader 按原版 5 个 PastPoint 槽位和原版平滑系数移动。
+        follower.MoveTowardsLeader = true;
 
         Add(new PlayerCollider(OnPlayer));
 
@@ -159,8 +194,18 @@ public class DashSeed : BaseEntity
         particleColor2 = data.PackColor("particleColor2", new CColor(Color.Gray));
     }
 
-    /// <summary>面板填写的花瓣数量。</summary>
-    public int Petals => seedPetals;
+    /// <summary>面板填写的花瓣数量（支持小数；HUD 显示时四舍五入）。</summary>
+    public int Petals => Math.Max(1, (int)MathF.Round(seedPetals));
+
+    /// <summary>实际的花瓣数量（可能为小数，用于花瓣环的过渡态）。</summary>
+    public float PetalCount => seedPetals;
+
+    // 每个籽的花瓣环初始角速度带一点随机（方向和大小都随机）
+    private static float RandomRingSpeed()
+    {
+        // 基础旋转速度只取正值，避免出现逆时针
+        return Calc.Random.Range(18f, 42f);
+    }
 
     public override void Added(Scene scene)
     {
@@ -180,10 +225,26 @@ public class DashSeed : BaseEntity
             bloomRadius);
 
         scene.Add(petalRing);
+        petalRing.RotationSpeed = RandomRingSpeed();
 
-        // 房间里有籽就有 HUD：由第一颗籽创建；HUD 是 Global，切房间、死亡重载都不会被卸载
-        if (!DashSeedInventoryHUD.ExistsIn(scene))
-            scene.Add(new DashSeedInventoryHUD());
+        followRing = new PetalRing(
+            Origin,
+            FollowRadius,
+            FollowPetalSize,
+            seedPetals,
+            depthOnTouch + 1,
+            NormalAlpha,
+            bloomAlpha,
+            FollowRadius + FollowPetalSize * 1.5f,
+            startHidden: true);
+        followRing.Visible = false;
+        // 和 origin 花瓣环使用同一个角速度
+        followRing.RotationSpeed = petalRing.RotationSpeed;
+        scene.Add(followRing);
+
+        // [DEPRECATED] HUD 已弃用，不再由 DashSeed 创建；代码保留。
+        // if (DashSeedInventoryHUD.Enabled && !DashSeedInventoryHUD.ExistsIn(scene))
+        //     scene.Add(new DashSeedInventoryHUD());
 
         SetState(SeedState.Normal, false);
     }
@@ -193,7 +254,7 @@ public class DashSeed : BaseEntity
         base.Awake(scene);
         level = SceneAs<Level>();
 
-        float phase = 1f - (float)seedPetals / (scene.Tracker.CountEntities<DashSeed>() + 1f);
+        float phase = 1f - seedPetals / (scene.Tracker.CountEntities<DashSeed>() + 1f);
         phase = Calc.Clamp(0.25f + phase * 0.75f, 0f, 1f);
         sprite.PlayOffset("idle", phase);
         ghostSprite.PlayOffset("idle", phase);
@@ -216,6 +277,73 @@ public class DashSeed : BaseEntity
     {
         base.Update();
 
+        // [DEPRECATED] 已恢复原版 Leader 跟随；临时跟随/自动间距逻辑停用，代码保留待调。
+        // if (IsOldestHeld())
+        //     UpdateSimpleFollow();
+        // else
+        //     UpdateFollowTarget();
+
+        if (followRing != null)
+        {
+            bool shouldShow = state == SeedState.Picked && follower.HasLeader && Visible;
+
+            if (shouldShow)
+            {
+                followRing.Visible = true;
+                followRing.Position = Position;
+
+                bool isHead = IsOldestHeld();
+                // 队首花瓣环比其它跟随花瓣环前移一层，置于其它之上
+                followRing.Depth = depthOnTouch + (isHead ? 2 : 1);
+                float wantedRadius = isHead ? FollowHeadRadius : FollowRadius;
+                float wantedAlpha = isHead ? NormalAlpha : FollowOtherAlpha;
+                float wantedPetalScale = isHead ? FollowHeadPetalScale : 1f;
+
+                if (!followRingShown)
+                {
+                    followRingShown = true;
+                    followRingTargetRadius = wantedRadius;
+                    followRingTargetAlpha = wantedAlpha;
+                    followRingTargetPetalScale = wantedPetalScale;
+
+                    // 拾取动画：原来的半径 / alpha / 花瓣大小展开 + 随机加速旋转
+                    followRing.AnimateTo(
+                        wantedRadius,
+                        wantedAlpha,
+                        FollowRingExpandDuration,
+                        true,
+                        wantedPetalScale);
+                    followRing.SyncAngleAndSpinFrom(petalRing);
+                }
+                else if (wantedRadius != followRingTargetRadius
+                    || wantedAlpha != followRingTargetAlpha
+                    || wantedPetalScale != followRingTargetPetalScale)
+                {
+                    // 队首变化（前一颗被消耗/掉落）时，平滑切换半径、alpha 和花瓣大小
+                    followRingTargetRadius = wantedRadius;
+                    followRingTargetAlpha = wantedAlpha;
+                    followRingTargetPetalScale = wantedPetalScale;
+                    followRing.AnimateTo(
+                        wantedRadius,
+                        wantedAlpha,
+                        FollowRingExpandDuration,
+                        false,
+                        wantedPetalScale);
+                }
+            }
+            else if (followRingShown)
+            {
+                followRingShown = false;
+
+                // 不再更新 Position：花瓣环留在原地收缩，不跟着籽瞬间回到出生点
+                followRing.AnimateTo(0f, 0f, FollowRingCollapseDuration);
+            }
+            else if (followRing.Visible && !followRing.IsAnimating)
+            {
+                followRing.Visible = false;
+            }
+        }
+
         Vector2 spritePosition = new Vector2(sine.Value * 2f, sine.ValueOverTwo) + shaker.Value;
         sprite.Position = spritePosition;
         ghostSprite.Position = spritePosition;
@@ -235,6 +363,158 @@ public class DashSeed : BaseEntity
 
         UpdateLosing();
         UpdateDash();
+    }
+
+    /// <summary>
+    /// [DEPRECATED] 队首的临时跟随逻辑：原版槽位间距 5、原版跟随速度。
+    /// 已恢复原版 Leader 跟随，本方法停用，代码保留待调。
+    /// </summary>
+    [System.Obsolete("Deprecated: 已恢复原版 Leader 跟随，临时跟随逻辑停用；代码保留待调。")]
+    private void UpdateSimpleFollow()
+    {
+        if (!follower.HasLeader || player == null || state != SeedState.Picked)
+            return;
+
+        if (follower.DelayTimer > 0f)
+            return;
+
+        List<Vector2> points = player.Leader?.PastPoints;
+
+        if (points == null || points.Count == 0)
+            return;
+
+        int followIndex = follower.FollowIndex;
+
+        if (followIndex < 0)
+            return;
+
+        int targetIndex = FollowHeadPointStep * (followIndex + 1);
+
+        // 与原版 Leader 一样：路径还不够长时这一帧不动
+        if (targetIndex >= points.Count)
+            return;
+
+        Vector2 target = points[targetIndex];
+        Position += (target - Position) * (1f - MathF.Exp(-FollowEaseRate * Engine.DeltaTime));
+    }
+
+    /// <summary>
+    /// [DEPRECATED] 非队首籽的自动跟随/避让（带目标槽位记忆）：
+    /// 已恢复原版 Leader 跟随，本方法停用，代码保留待调。
+    /// </summary>
+    [System.Obsolete("Deprecated: 已恢复原版 Leader 跟随，自动间距/避让逻辑停用；代码保留待调。")]
+    private void UpdateFollowTarget()
+    {
+        if (!follower.HasLeader || player == null || state != SeedState.Picked)
+            return;
+
+        if (follower.DelayTimer > 0f)
+            return;
+
+        List<Vector2> points = player.Leader?.PastPoints;
+
+        if (points == null || points.Count == 0)
+            return;
+
+        List<Vector2> previousPositions = new();
+
+        foreach (Follower other in player.Leader.Followers)
+        {
+            if (other == follower)
+                break;
+
+            if (other.Entity is DashSeed)
+                previousPositions.Add(other.Entity.Position);
+        }
+
+        int startIndex = NearestPathIndex(points, Position);
+
+        // 目标槽位初始化 / 轨迹重采样后越界时，从当前位置重新开始
+        if (followTargetIndex < 0 || followTargetIndex >= points.Count)
+            followTargetIndex = startIndex;
+
+        if (IsTooClose(Position, previousPositions))
+        {
+            // 自己已经太靠近前面的籽：沿轨迹往回（更老的点）找安全点
+            int safe = FindSafeBackwardIndex(points, startIndex, previousPositions);
+
+            if (safe < 0)
+                return;
+
+            followTargetIndex = safe;
+        }
+        else if (IsTooClose(points[followTargetIndex], previousPositions))
+        {
+            // 目标点因前面的籽后退而变得不安全：往回找第一个安全点
+            int safe = FindSafeBackwardIndex(points, followTargetIndex, previousPositions);
+
+            if (safe < 0)
+                return;
+
+            followTargetIndex = safe;
+        }
+        else
+        {
+            // 目标安全时，逐点向前推进到最远安全点，间距自动调整
+            while (followTargetIndex > 0)
+            {
+                int next = Math.Max(0, followTargetIndex - FollowSearchStep);
+
+                if (IsTooClose(points[next], previousPositions))
+                    break;
+
+                followTargetIndex = next;
+            }
+        }
+
+        Vector2 target = points[followTargetIndex];
+        Position += (target - Position) * (1f - MathF.Exp(-FollowEaseRate * Engine.DeltaTime));
+    }
+
+    [System.Obsolete("Deprecated: 仅由已停用的自动间距逻辑使用；代码保留待调。")]
+    private int FindSafeBackwardIndex(List<Vector2> points, int fromIndex, List<Vector2> previousPositions)
+    {
+        for (int i = Math.Max(0, fromIndex); i < points.Count; i += FollowSearchStep)
+        {
+            if (!IsTooClose(points[i], previousPositions))
+                return i;
+        }
+
+        return -1;
+    }
+
+    [System.Obsolete("Deprecated: 仅由已停用的自动间距逻辑使用；代码保留待调。")]
+    private static int NearestPathIndex(List<Vector2> points, Vector2 position)
+    {
+        int bestIndex = 0;
+        float bestDistance = float.MaxValue;
+
+        for (int i = 0; i < points.Count; i++)
+        {
+            float distance = Vector2.DistanceSquared(points[i], position);
+
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                bestIndex = i;
+            }
+        }
+
+        return bestIndex;
+    }
+
+    [System.Obsolete("Deprecated: 仅由已停用的自动间距逻辑使用；代码保留待调。")]
+    private bool IsTooClose(Vector2 position, List<Vector2> previousPositions)
+    {
+        float minDistanceSquared = FollowMinSeparation * FollowMinSeparation;
+
+        foreach (Vector2 other in previousPositions)
+        {
+            if (Vector2.DistanceSquared(position, other) < minDistanceSquared)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>切换三态并同步 sprite、花瓣环、outline、拾取判定。</summary>
@@ -366,12 +646,15 @@ public class DashSeed : BaseEntity
 
     private void OnGainLeader()
     {
+        followTargetIndex = -1;
         wiggler.Start();
         remainingDashes = seedDashes;
     }
 
     private void OnLoseLeader()
     {
+        followTargetIndex = -1;
+
         if (state != SeedState.Picked)
             return;
 
@@ -538,6 +821,7 @@ public class DashSeed : BaseEntity
 
         marker?.RemoveSelf();
         petalRing?.RemoveSelf();
+        followRing?.RemoveSelf();
     }
 
     private ParticleType CreateBurstParticle(string path, Color color1, Color color2) => new ParticleType
