@@ -48,9 +48,9 @@ public sealed class RippleWaterfall : Entity
     {
         width = data.Width;
         height = data.Height;
-        rippleStrength = Math.Max(0f, data.Float("ripple_strength", 0.75f));
+        rippleStrength = data.Float("ripple_strength", 0.75f).ClampMin(0f);
         splashParticles = data.Bool("splash_particles", true);
-        soundVolume = Math.Max(0f, data.Float("volume", 2f));
+        soundVolume = data.Float("volume", 2f).ClampMin(0f);
         fillColor = data.PackColor("fill_color", new CColor(Color.LightSkyBlue, 0.3f)).Parsed();
         outlineColor = data.PackColor("outline_color", new CColor(Color.LightSkyBlue, 0.8f)).Parsed();
         Depth = data.Int("depth", -49900);

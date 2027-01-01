@@ -1,6 +1,6 @@
 local controller = {}
 
-controller.name = "ChroniaHelper/RippleWaterfallNoStaminaRefillController"
+controller.name = "ChroniaHelper/RippleWaterfallNoDashRefillController"
 controller.depth = -1000010
 
 controller.placements = {
@@ -9,6 +9,12 @@ controller.placements = {
         data = {
         }
     }
+}
+
+controller.fieldInformation = {
+    inset = {
+        fieldType = "integer",
+    },
 }
 
 controller.fieldOrder = {

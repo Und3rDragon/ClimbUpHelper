@@ -1,4 +1,5 @@
 using Celeste.Mod.Entities;
+using ChroniaHelper.Utils;
 
 namespace ChroniaHelper.Entities;
 
@@ -9,6 +10,18 @@ namespace ChroniaHelper.Entities;
 [CustomEntity("ChroniaHelper/RippleWaterfallNoStaminaRefillController")]
 public sealed class RippleWaterfallNoStaminaRefillController : Entity
 {
+    [ExA.SelectiveLoadHook]
+    public static void Load()
+    {
+        On.Celeste.Player.RefillStamina += Player_RefillStamina;
+    }
+
+    [ExA.SelectiveUnloadHook]
+    public static void Unload()
+    {
+        On.Celeste.Player.RefillStamina -= Player_RefillStamina;
+    }
+
     private readonly List<Rectangle> volumes = new();
     private readonly List<Rectangle> scratch = new();
 
@@ -23,6 +36,8 @@ public sealed class RippleWaterfallNoStaminaRefillController : Entity
 
         // 比 Player（Depth 0）先更新，保证本帧判定体积是最新的
         Depth = 1;
+
+        Ldm.LoadHookWithMethod(this, Load);
     }
 
     public override void Update()

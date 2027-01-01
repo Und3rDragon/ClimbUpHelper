@@ -1,4 +1,5 @@
 using Celeste.Mod.Entities;
+using ChroniaHelper.Utils;
 using MonoMod.Utils;
 
 namespace ChroniaHelper.Entities;
@@ -24,6 +25,20 @@ public sealed class RippleWaterfallNoGrabController : Entity
 
         // 比 Player（Depth 0）先更新，保证本帧判定体积是最新的
         Depth = 1;
+    }
+
+    [ChroniaHelper.Cores.ExtendedAttributes.LoadHook]
+    public static void Load()
+    {
+        On.Celeste.Player.ClimbBegin += Player_ClimbBegin;
+        On.Celeste.Player.ClimbUpdate += Player_ClimbUpdate;
+    }
+
+    [ChroniaHelper.Cores.ExtendedAttributes.UnloadHook]
+    public static void Unload()
+    {
+        On.Celeste.Player.ClimbBegin -= Player_ClimbBegin;
+        On.Celeste.Player.ClimbUpdate -= Player_ClimbUpdate;
     }
 
     public override void Added(Scene scene)

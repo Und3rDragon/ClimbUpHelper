@@ -1,4 +1,5 @@
 using Celeste.Mod.Entities;
+using ChroniaHelper.Utils;
 
 namespace ChroniaHelper.Entities;
 
@@ -63,8 +64,8 @@ public sealed class PetalRing : Entity
         petalCount = Math.Max(0f, data.Float("petal_count", 8f));
         basePetalCount = petalCount;
         rotationSpeed = data.Float("rotation_speed", 30f);
-        bloomAlpha = Calc.Clamp(data.Float("bloom_alpha", 1f), 0f, 1f);
-        alpha = Calc.Clamp(data.Float("alpha", 1f), 0f, 1f);
+        bloomAlpha = data.Float("bloom_alpha", 1f).Clamp(0f, 1f);
+        alpha = data.Float("alpha", 1f).Clamp(0f, 1f);
         baseAlpha = alpha;
         Depth = data.Int("depth", -50000);
         radius = baseRadius;

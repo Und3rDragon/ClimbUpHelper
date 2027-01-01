@@ -19,6 +19,12 @@ controller.fieldOrder = {
     "x", "y"
 }
 
+controller.fieldInformation = {
+    inset = {
+        fieldType = "integer",
+    },
+}
+
 controller.ignoredFields = { "width", "height" }
 
 controller.sprite = function(room, entity)
