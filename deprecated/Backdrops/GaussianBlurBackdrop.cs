@@ -1,3 +1,4 @@
+// [DEPRECATED] 旧版 GaussianBlur 背景层，已废弃；仅保留参考，不参与编译。
 using Celeste.Mod.Backdrops;
 using ChroniaHelper.Utils;
 using Microsoft.Xna.Framework.Graphics;

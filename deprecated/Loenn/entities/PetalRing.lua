@@ -1,3 +1,4 @@
+-- [DEPRECATED] 旧版 PetalRing 面板；仅保留参考，不再加载。
 local utils = require("utils")
 local drawableSprite = require("structs.drawable_sprite")
 

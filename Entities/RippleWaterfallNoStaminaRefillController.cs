@@ -13,20 +13,23 @@ public sealed class RippleWaterfallNoStaminaRefillController : Entity
     [ExA.SelectiveLoadHook]
     public static void Load()
     {
+        On.Celeste.Player.Update += Player_Update;
         On.Celeste.Player.RefillStamina += Player_RefillStamina;
     }
 
     [ExA.SelectiveUnloadHook]
     public static void Unload()
     {
+        On.Celeste.Player.Update -= Player_Update;
         On.Celeste.Player.RefillStamina -= Player_RefillStamina;
     }
 
     private readonly List<Rectangle> volumes = new();
     private readonly List<Rectangle> scratch = new();
 
-    // 每帧兜底：直接写 Player.Stamina 的回复来源（落地、墙角 boost、SummitGem 等）
-    // 都靠这里在玩家下一次 Update 前恢复；RefillStamina() 这类方法调用由 hook 在源头拦。
+    // 落地等 Player.Update 内的直接 Stamina 赋值由 Player_Update hook 在同一个 Player.Update
+    // 调用结束后立即恢复，不会把满体力显示出来；
+    // 其它跟随物/外部系统直接写体力时，由这里的每帧兜底恢复。
     private float lastStamina = 110f;
 
     public RippleWaterfallNoStaminaRefillController(EntityData data, Vector2 offset)
@@ -49,6 +52,9 @@ public sealed class RippleWaterfallNoStaminaRefillController : Entity
 
     internal static bool PlayerInsideWaterfall(Player player)
     {
+        if (player.Scene == null)
+            return false;
+
         foreach (Entity entity in player.Scene.Entities)
         {
             if (entity is RippleWaterfallNoStaminaRefillController controller
@@ -60,6 +66,24 @@ public sealed class RippleWaterfallNoStaminaRefillController : Entity
         }
 
         return false;
+    }
+
+    internal static void Player_Update(On.Celeste.Player.orig_Update orig, Player self)
+    {
+        float staminaBefore = self.Stamina;
+        bool insideBefore = !self.Dead && PlayerInsideWaterfall(self);
+
+        orig(self);
+
+        if (self.Dead)
+            return;
+
+        bool insideAfter = PlayerInsideWaterfall(self);
+
+        // 落地、墙角 boost 等直接改写发生在 Player.Update 内部；必须在同一帧内
+        // 立即恢复到更新前的值，否则体力条会先显示满体力再被下一帧的兜底重置。
+        if ((insideBefore || insideAfter) && self.Stamina > staminaBefore)
+            self.Stamina = staminaBefore;
     }
 
     internal static void Player_RefillStamina(On.Celeste.Player.orig_RefillStamina orig, Player self)

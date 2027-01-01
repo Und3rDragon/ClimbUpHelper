@@ -1,3 +1,4 @@
+// [DEPRECATED] 旧版 DashSeed 持有队列 HUD，已废弃；仅保留参考，不参与编译。
 using Microsoft.Xna.Framework.Graphics;
 
 namespace ChroniaHelper.Entities;

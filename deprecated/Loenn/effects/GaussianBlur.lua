@@ -1,3 +1,4 @@
+-- [DEPRECATED] 旧版 GaussianBlur 效果面板；仅保留参考，不再加载。
 local gaussianBlur = {}
 
 -- [DEPRECATED] GaussianBlur is deprecated and kept for compatibility.

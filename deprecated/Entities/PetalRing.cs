@@ -1,3 +1,4 @@
+// [DEPRECATED] 花瓣环实体已废弃；仅保留参考，不参与编译。
 using Celeste.Mod.Entities;
 using ChroniaHelper.Utils;
 
@@ -10,6 +11,7 @@ namespace ChroniaHelper.Entities;
 /// </summary>
 [Tracked]
 [CustomEntity("ChroniaHelper/PetalRing")]
+[System.Obsolete("Deprecated: 花瓣环实体已废弃，仅保留参考，不再编译或加载。")]
 public sealed class PetalRing : Entity
 {
     private static MTexture petalTexture;
