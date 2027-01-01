@@ -31,6 +31,7 @@ public sealed class RippleWaterfall : Entity
     private readonly float height;
     private readonly float rippleStrength;
     private readonly bool splashParticles;
+    private readonly float splashDensity;
     private readonly float soundVolume;
     private readonly Color fillColor;
     private readonly Color outlineColor;
@@ -50,6 +51,7 @@ public sealed class RippleWaterfall : Entity
         height = data.Height;
         rippleStrength = data.Float("ripple_strength", 0.75f).ClampMin(0f);
         splashParticles = data.Bool("splash_particles", true);
+        splashDensity = data.Float("splash_density", 0.25f).ClampMin(0f);
         soundVolume = data.Float("volume", 2f).ClampMin(0f);
         fillColor = data.PackColor("fill_color", new CColor(Color.LightSkyBlue, 0.3f)).Parsed();
         outlineColor = data.PackColor("outline_color", new CColor(Color.LightSkyBlue, 0.8f)).Parsed();
@@ -115,16 +117,29 @@ public sealed class RippleWaterfall : Entity
         if (loopingSfx != null)
             loopingSfx.Position.Y = Calc.Clamp(level.Camera.Position.Y + 90f - Y, 0f, renderHeight);
 
-        // 模仿原版小瀑布 / SorbetHelper 的底部 splash 粒子，固定使用 FG Particles 层
-        if (splashParticles && !level.Transitioning && level.OnInterval(1f / 60f))
+        // 模仿原版小瀑布：原版 8px 宽的瀑布每帧发 1 颗 splash 粒子。
+        // splash_density = 1 时为原版密度；默认 0.25。
+        if (splashParticles && splashDensity > 0f)
         {
-            level.ParticlesFG.Emit(
-                Water.P_Splash,
-                1,
-                new Vector2(X + width / 2f, Y + renderHeight + 2f),
-                new Vector2(width / 2f + 4f, 2f),
-                outlineColor,
-                -MathF.PI / 2f);
+            int columns = Math.Max(1, (int)MathF.Ceiling(width / 8f));
+            float columnWidth = width / columns;
+
+            for (int i = 0; i < columns; i++)
+            {
+                int amount = (int)MathF.Floor(splashDensity);
+                if (Calc.Random.NextFloat() < splashDensity - amount)
+                    amount++;
+
+                if (amount <= 0)
+                    continue;
+
+                level.ParticlesFG.Emit(
+                    Water.P_Splash,
+                    amount,
+                    new Vector2(X + columnWidth * (i + 0.5f), Y + renderHeight + 2f),
+                    new Vector2(columnWidth, 2f),
+                    new Vector2(0f, -1f).Angle());
+            }
         }
 
         if (water == null || !water.Active || water.TopSurface == null)

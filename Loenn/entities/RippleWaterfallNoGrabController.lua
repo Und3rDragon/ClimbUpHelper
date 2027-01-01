@@ -11,14 +11,18 @@ controller.placements = {
         data = {
             --width = 8,
             --height = 8,
-            inset = 2
         }
     }
 }
 
 controller.fieldOrder = {
-    "x", "y",
-    "inset"
+    "x", "y"
+}
+
+controller.fieldInformation = {
+    inset = {
+        fieldType = "integer",
+    },
 }
 
 controller.ignoredFields = { "width", "height" }

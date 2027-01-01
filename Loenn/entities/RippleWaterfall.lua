@@ -16,6 +16,7 @@ waterfall.placements = {
         outline_color = "87cefacc",
         ripple_strength = 0.75,
         splash_particles = true,
+        splash_density = 0.25,
         volume = 2.0,
         depth = -49900,
     },
@@ -24,7 +25,7 @@ waterfall.placements = {
 waterfall.fieldOrder = {
     "x", "y",
     "width", "height",
-    "fill_color", "outline_color", "ripple_strength", "splash_particles", "volume", "depth",
+    "fill_color", "outline_color", "ripple_strength", "splash_particles", "splash_density", "volume", "depth",
 }
 
 waterfall.fieldInformation = {
@@ -37,12 +38,13 @@ waterfall.fieldInformation = {
         useAlpha = true,
     },
     ripple_strength = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
+    },
+    splash_density = {
+        minimumValue = 0,
     },
     volume = {
-        fieldType = "number",
-        minimumValue = 0.0,
+        minimumValue = 0,
     },
     depth = require("mods").requireFromPlugin("helpers.field_options", "ChroniaHelper").depths,
 }

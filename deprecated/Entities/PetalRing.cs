@@ -1,3 +1,4 @@
+// [DEPRECATED] 花瓣环实体已废弃；仅保留参考，不参与编译。
 using Celeste.Mod.Entities;
 using ChroniaHelper.Utils;
 
@@ -10,6 +11,7 @@ namespace ChroniaHelper.Entities;
 /// </summary>
 [Tracked]
 [CustomEntity("ChroniaHelper/PetalRing")]
+[System.Obsolete("Deprecated: 花瓣环实体已废弃，仅保留参考，不再编译或加载。")]
 public sealed class PetalRing : Entity
 {
     private static MTexture petalTexture;
@@ -18,14 +20,16 @@ public sealed class PetalRing : Entity
     private const float AnimationDuration = 0.5f;
 
     // 拾取 / 恢复时临时增加的转速（度/秒）及其衰减时间
-    private const float SpinBoostAmount = 180f;
+    private const float SpinBoostMin = 150f;
+    private const float SpinBoostMax = 230f;
     private const float SpinBoostDuration = 0.5f;
 
     private readonly float baseRadius;
     private readonly float baseAlpha;
     private readonly float petalSize;
-    private readonly int petalCount;
-    private readonly float rotationSpeed;
+    private float petalCount;
+    private readonly float basePetalCount;
+    private float rotationSpeed;
     private readonly float bloomAlpha;
 
     private float radius;
@@ -34,6 +38,8 @@ public sealed class PetalRing : Entity
 
     private bool animating;
     private bool animatingPetalScale;
+    private bool animatingPetalCount;
+    private bool animatingPetalCountLinear;
     private float animTime;
     private float animDuration;
     private float animRadiusFrom;
@@ -42,16 +48,23 @@ public sealed class PetalRing : Entity
     private float animAlphaTo;
     private float animPetalScaleFrom;
     private float animPetalScaleTo;
+    private float animPetalCountFrom;
+    private float animPetalCountTo;
 
     private float spinBoost;
+    private float spinBoostAmount = 180f;
     private float spinBoostTime;
+
+    private BloomPoint bloom;
+    private VertexLight light;
 
     public PetalRing(EntityData data, Vector2 offset)
         : base(data.Position + offset)
     {
         baseRadius = Math.Max(0f, data.Float("radius", 8f));
         petalSize = Math.Max(0f, data.Float("petal_size", 6.4f));
-        petalCount = data.Int("petal_count", 8).ClampMin(1);
+        petalCount = Math.Max(0f, data.Float("petal_count", 8f));
+        basePetalCount = petalCount;
         rotationSpeed = data.Float("rotation_speed", 30f);
         bloomAlpha = data.Float("bloom_alpha", 1f).Clamp(0f, 1f);
         alpha = data.Float("alpha", 1f).Clamp(0f, 1f);
@@ -59,9 +72,9 @@ public sealed class PetalRing : Entity
         Depth = data.Int("depth", -50000);
         radius = baseRadius;
 
-        Add(new BloomPoint(bloomAlpha, baseRadius + petalSize * 1.5f));
+        Add(bloom = new BloomPoint(bloomAlpha, baseRadius + petalSize * 1.5f));
         int litRadius = (int)(baseRadius + petalSize * 1.5f);
-        Add(new VertexLight(Color.White, 1f, litRadius, litRadius + 8));
+        Add(light = new VertexLight(Color.White, 1f, litRadius, litRadius + 8));
 
         rotation = InitialRotation(data.Position);
         Collidable = false;
@@ -75,7 +88,7 @@ public sealed class PetalRing : Entity
         Vector2 position,
         float radius,
         float petalSize,
-        int petals,
+        float petals,
         int depth,
         float alpha,
         float bloomAlpha,
@@ -85,7 +98,8 @@ public sealed class PetalRing : Entity
     {
         baseRadius = Math.Max(0f, radius);
         this.petalSize = Math.Max(0f, petalSize);
-        petalCount = Math.Max(0, petals);
+        basePetalCount = Math.Max(0f, petals);
+        petalCount = basePetalCount;
         rotationSpeed = 30f;
         this.bloomAlpha = Calc.Clamp(bloomAlpha, 0f, 1f);
         baseAlpha = Calc.Clamp(alpha, 0f, 1f);
@@ -93,9 +107,9 @@ public sealed class PetalRing : Entity
         this.radius = startHidden ? 0f : baseRadius;
         Depth = depth;
 
-        Add(new BloomPoint(this.bloomAlpha, Math.Max(0f, bloomRadius)));
+        Add(bloom = new BloomPoint(this.bloomAlpha, Math.Max(0f, bloomRadius)));
         int litRadius = (int)(baseRadius + this.petalSize * 1.5f);
-        Add(new VertexLight(Color.White, 1f, litRadius, litRadius + 8));
+        Add(light = new VertexLight(Color.White, 1f, litRadius, litRadius + 8));
 
         rotation = InitialRotation(position);
         Collidable = false;
@@ -103,6 +117,16 @@ public sealed class PetalRing : Entity
 
     /// <summary>花瓣大小倍率；外部动画可以每帧设置它。</summary>
     public float PetalScale { get; set; } = 1f;
+
+    /// <summary>是否正在进行半径/透明度渐变动画。</summary>
+    public bool IsAnimating => animating;
+
+    /// <summary>基础旋转角速度（度/秒），可在运行时改成随机值。</summary>
+    public float RotationSpeed
+    {
+        get => rotationSpeed;
+        set => rotationSpeed = value;
+    }
 
     /// <summary>半径的额外偏移，用来做正弦波动等效果；不影响 AnimateTo 的目标。</summary>
     public float RadiusOffset { get; set; }
@@ -143,11 +167,37 @@ public sealed class PetalRing : Entity
         AnimateTo(targetRadius, alpha, duration);
     }
 
+    /// <summary>立即设置半径和 alpha（不播动画）。</summary>
+    public void SetRadiusAlpha(float radius, float alpha)
+    {
+        this.radius = radius;
+        this.alpha = alpha;
+    }
+
+    /// <summary>只动画花瓣数量，半径/alpha/花瓣大小保持当前值。</summary>
+    public void AnimatePetalCount(float targetPetals, float duration)
+    {
+        AnimateTo(radius, alpha, duration, false, PetalScale, targetPetals);
+    }
+
+    /// <summary>复制另一个花瓣环的当前角度与旋转状态，保证两个环同步转动。</summary>
+    public void SyncAngleAndSpinFrom(PetalRing other)
+    {
+        if (other == null)
+            return;
+
+        rotation = other.rotation;
+        rotationSpeed = other.rotationSpeed;
+        spinBoost = other.spinBoost;
+        spinBoostAmount = other.spinBoostAmount;
+        spinBoostTime = other.spinBoostTime;
+    }
+
     /// <summary>
-    /// 从当前半径/alpha/花瓣大小开始过渡到目标值；动画途中再次触发也不会跳变。
-    /// targetPetalScale 小于 0 时保持当前花瓣大小。
+    /// 从当前半径/alpha/花瓣大小/花瓣数量开始过渡到目标值；动画途中再次触发也不会跳变。
+    /// targetPetalScale 小于 0 时保持当前花瓣大小；targetPetals 小于 0 时保持当前花瓣数量。
     /// </summary>
-    public void AnimateTo(float targetRadius, float targetAlpha, float duration, bool spin = false, float targetPetalScale = -1f)
+    public void AnimateTo(float targetRadius, float targetAlpha, float duration, bool spin = false, float targetPetalScale = -1f, float targetPetals = -1f)
     {
         animRadiusFrom = radius;
         animAlphaFrom = alpha;
@@ -156,13 +206,19 @@ public sealed class PetalRing : Entity
         animPetalScaleFrom = PetalScale;
         animPetalScaleTo = targetPetalScale >= 0f ? targetPetalScale : PetalScale;
         animatingPetalScale = targetPetalScale >= 0f;
+        animPetalCountFrom = petalCount;
+        animPetalCountTo = targetPetals >= 0f ? targetPetals : petalCount;
+        animatingPetalCount = targetPetals >= 0f;
+        // 花瓣数量动画统一按时间线性变化，避免缓动导致低花瓣数阶段停留过久
+        animatingPetalCountLinear = targetPetals >= 0f;
         animTime = 0f;
         animDuration = Math.Max(0.01f, duration);
         animating = true;
 
         if (spin)
         {
-            spinBoost = SpinBoostAmount;
+            spinBoostAmount = Calc.Random.Range(SpinBoostMin, SpinBoostMax);
+            spinBoost = spinBoostAmount;
             spinBoostTime = 0f;
         }
     }
@@ -170,6 +226,22 @@ public sealed class PetalRing : Entity
     public override void Update()
     {
         base.Update();
+
+        // 跟随环隐藏时，BloomPoint / VertexLight 也要一起隐藏，避免留光斑；
+        // 同时让光强随花瓣 alpha 一起淡入淡出
+        float alphaRatio = baseAlpha > 0f ? alpha / baseAlpha : 0f;
+
+        if (bloom != null)
+        {
+            bloom.Visible = Visible;
+            bloom.Alpha = bloomAlpha * alphaRatio;
+        }
+
+        if (light != null)
+        {
+            light.Visible = Visible;
+            light.Alpha = alphaRatio;
+        }
 
         if (animating)
         {
@@ -182,10 +254,18 @@ public sealed class PetalRing : Entity
             if (animatingPetalScale)
                 PetalScale = MathHelper.Lerp(animPetalScaleFrom, animPetalScaleTo, eased);
 
+            if (animatingPetalCount)
+                petalCount = MathHelper.Lerp(
+                    animPetalCountFrom,
+                    animPetalCountTo,
+                    animatingPetalCountLinear ? t : eased);
+
             if (t >= 1f)
             {
                 animating = false;
                 animatingPetalScale = false;
+                animatingPetalCount = false;
+                animatingPetalCountLinear = false;
             }
         }
 
@@ -193,7 +273,7 @@ public sealed class PetalRing : Entity
         {
             spinBoostTime += Engine.DeltaTime;
             float t = Calc.Clamp(spinBoostTime / SpinBoostDuration, 0f, 1f);
-            spinBoost = SpinBoostAmount * (1f - Ease.SineInOut(t));
+            spinBoost = spinBoostAmount * (1f - Ease.SineInOut(t));
 
             if (t >= 1f)
                 spinBoost = 0f;
@@ -216,7 +296,7 @@ public sealed class PetalRing : Entity
 
     private void DrawPetals(float scale)
     {
-        if (alpha <= 0f)
+        if (alpha <= 0f || petalCount <= 0f)
             return;
 
         MTexture texture = PetalTexture;
@@ -230,9 +310,26 @@ public sealed class PetalRing : Entity
         float width = currentPetalSize * scale;
         Vector2 petalScale = new(width / texture.Width, length / texture.Height);
 
-        for (int i = 0; i < petalCount; i++)
+        // 小数花瓣数量：baseCount 个完整花瓣，外加一个随小数位渐入的过渡花瓣。
+        // 整体角步长 = 2π / count，从整数 n 时的 2π/n 平滑过渡到 n+1 时的 2π/(n+1)，
+        // 相当于新花瓣从“完全没有空间”（与第一个花瓣重合、不可见）逐步获得完整空间。
+        int baseCount = (int)MathF.Floor(petalCount);
+        float fraction = petalCount - baseCount;
+        float step = MathHelper.TwoPi / petalCount;
+
+        // 额外旋转：整朵花以目标花瓣数的居中量作为最终朝向，
+        // 但随当前花瓣数量（petalCount / basePetalCount）线性变化，
+        // 这样每增加/减少一片花瓣的旋转量恒定，不会越少花瓣转得越厉害。
+        // 最终（petalCount == basePetalCount）仍等于目标数量的完整反向量 2π(target-1)/target。
+        float targetPetals = basePetalCount > 0f ? basePetalCount : petalCount;
+        float extraRotation = targetPetals > 0f
+            ? 2f * (targetPetals - 1f) * MathHelper.Pi / targetPetals * (petalCount / targetPetals)
+            : 0f;
+        float startAngle = rotation;
+
+        for (int i = 0; i < baseCount; i++)
         {
-            float angle = rotation + MathHelper.TwoPi * i / petalCount;
+            float angle = startAngle + step * i;
             Vector2 position = Position + Calc.AngleToVector(angle, drawRadius);
 
             // 长度以花瓣根部（内侧）为锚点缩放，尖端向外伸展；宽度仍然居中缩放
@@ -241,6 +338,19 @@ public sealed class PetalRing : Entity
                 new Vector2(texture.Width / 2f, texture.Height),
                 Color.White * alpha,
                 petalScale,
+                angle + MathHelper.PiOver2);
+        }
+
+        if (fraction > 0.0001f)
+        {
+            float angle = startAngle + step * baseCount;
+            Vector2 position = Position + Calc.AngleToVector(angle, drawRadius);
+
+            texture.Draw(
+                position,
+                new Vector2(texture.Width / 2f, texture.Height),
+                Color.White * (alpha * fraction),
+                petalScale * fraction,
                 angle + MathHelper.PiOver2);
         }
     }

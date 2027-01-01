@@ -6,25 +6,22 @@ namespace ChroniaHelper.Entities;
 
 /// <summary>
 /// 瀑布内玩家无法开始攀爬，也不能保持攀爬。
-/// 判定体积 = 房间里每个 Waterfall 的范围（按 inset 左右收窄）。
+/// 判定体积 = 房间里每个 Waterfall 的范围。
 /// </summary>
 [CustomEntity("ChroniaHelper/RippleWaterfallNoGrabController")]
 public sealed class RippleWaterfallNoGrabController : Entity
 {
     private readonly List<Rectangle> volumes = new();
     private readonly List<Rectangle> scratch = new();
-    private readonly int inset;
+
+    // 只有玩家本体在瀑布内时才启用的攀爬阻挡器：
+    // Blocking 由玩家真实位置控制，瀑布外靠近边缘时不会误拦 climb jump。
+    private BlockerEntity blocker;
 
     public RippleWaterfallNoGrabController(EntityData data, Vector2 offset)
         : base(data.Position + offset)
     {
         Visible = false;
-
-        // 左右各收缩 inset 像素，避免擦边就被判定为在瀑布里
-        inset = data.Int("inset", 2).ClampMin(0);
-
-        // 只阻止「开始攀爬」；本实体的判定体积铺在瀑布上时才生效
-        Add(new ClimbBlocker(true));
 
         // 比 Player（Depth 0）先更新，保证本帧判定体积是最新的
         Depth = 1;
@@ -33,16 +30,59 @@ public sealed class RippleWaterfallNoGrabController : Entity
     [ChroniaHelper.Cores.ExtendedAttributes.LoadHook]
     public static void Load()
     {
+        On.Celeste.Player.ClimbBegin += Player_ClimbBegin;
         On.Celeste.Player.ClimbUpdate += Player_ClimbUpdate;
     }
 
     [ChroniaHelper.Cores.ExtendedAttributes.UnloadHook]
     public static void Unload()
     {
+        On.Celeste.Player.ClimbBegin -= Player_ClimbBegin;
         On.Celeste.Player.ClimbUpdate -= Player_ClimbUpdate;
     }
 
-    private static int Player_ClimbUpdate(On.Celeste.Player.orig_ClimbUpdate orig, Player self)
+    public override void Added(Scene scene)
+    {
+        base.Added(scene);
+
+        blocker = new BlockerEntity { Position = Position };
+        scene.Add(blocker);
+    }
+
+    public override void Removed(Scene scene)
+    {
+        base.Removed(scene);
+
+        blocker?.RemoveSelf();
+        blocker = null;
+    }
+
+    private sealed class BlockerEntity : Entity
+    {
+        public readonly ClimbBlocker Blocker;
+
+        public BlockerEntity()
+        {
+            Visible = false;
+            Blocker = new ClimbBlocker(true) { Blocking = false };
+            Add(Blocker);
+        }
+    }
+
+    internal static void Player_ClimbBegin(On.Celeste.Player.orig_ClimbBegin orig, Player self)
+    {
+        orig(self);
+
+        if (!self.Dead && PlayerInsideWaterfall(self))
+        {
+            if (DynamicData.For(self).Get("LiftBoost") is Vector2 liftBoost)
+                self.Speed += liftBoost;
+
+            self.StateMachine.State = Player.StNormal;
+        }
+    }
+
+    internal static int Player_ClimbUpdate(On.Celeste.Player.orig_ClimbUpdate orig, Player self)
     {
         if (!self.Dead && PlayerInsideWaterfall(self))
         {
@@ -72,7 +112,15 @@ public sealed class RippleWaterfallNoGrabController : Entity
         base.Update();
         UpdateColliderIfChanged();
 
-        // ClimbBlocker 只能阻止「开始抓」，已经抓着的玩家由这里踢回 StNormal，
+        // 只有玩家本体和瀑布判定体积重叠时才启用 ClimbBlocker；
+        // 玩家在瀑布外时彻底关闭，避免原版 3px 抓跳探测被瀑布边缘误拦。
+        if (blocker != null)
+        {
+            Player player = Scene?.Tracker?.GetEntity<Player>();
+            blocker.Blocker.Blocking = player != null && !player.Dead && player.CollideCheck(this);
+        }
+
+        // ClimbBlocker 阻止「开始抓」，已经抓着的玩家由这里踢回 StNormal，
         // 覆盖被移动实体带进瀑布的情况
         ForceReleaseGrabInside();
     }
@@ -106,15 +154,15 @@ public sealed class RippleWaterfallNoGrabController : Entity
             if (entity is not RippleWaterfall waterfall || !waterfall.Active)
                 continue;
 
-            // 瀑布占据 [X, X + Width) × [Y, Y + 绘制高度)，左右各收缩 inset 像素留出容差
-            float judgedWidth = waterfall.Width - inset * 2f;
+            // 瀑布占据 [X, X + Width) × [Y, Y + 绘制高度)，直接与可见瀑布一致
+            float judgedWidth = waterfall.Width;
             float judgedHeight = waterfall.RenderedHeight;
 
             if (judgedWidth <= 0f || judgedHeight <= 0f)
                 continue;
 
             scratch.Add(new Rectangle(
-                (int)MathF.Floor(waterfall.X + inset),
+                (int)MathF.Floor(waterfall.X),
                 (int)MathF.Floor(waterfall.Y),
                 (int)MathF.Ceiling(judgedWidth),
                 (int)MathF.Ceiling(judgedHeight)));
@@ -129,18 +177,29 @@ public sealed class RippleWaterfallNoGrabController : Entity
         if (volumes.Count == 0)
         {
             Collider = null;
+            if (blocker != null)
+                blocker.Collider = null;
             return;
         }
 
         Collider[] colliders = new Collider[volumes.Count];
+        Collider[] blockerColliders = blocker != null ? new Collider[volumes.Count] : null;
 
         for (int i = 0; i < volumes.Count; i++)
         {
             Rectangle volume = volumes[i];
             colliders[i] = new Hitbox(volume.Width, volume.Height, volume.X - X, volume.Y - Y);
+
+            if (blockerColliders != null)
+            {
+                blockerColliders[i] = new Hitbox(volume.Width, volume.Height, volume.X - blocker.X, volume.Y - blocker.Y);
+            }
         }
 
         Collider = new ColliderList(colliders);
+
+        if (blocker != null)
+            blocker.Collider = new ColliderList(blockerColliders);
     }
 
     private static bool SameVolumes(List<Rectangle> a, List<Rectangle> b)

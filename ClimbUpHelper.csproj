@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
     <Import Project="CelesteMod.props" />
 
     <PropertyGroup>
@@ -22,6 +22,11 @@
 
     <ItemGroup>
         <CelesteModReference Include="ChroniaHelper" />
+    </ItemGroup>
+
+    <!-- Deprecated 旧版代码仅保留参考，不参与编译 -->
+    <ItemGroup>
+        <Compile Remove="deprecated/**/*.cs" />
     </ItemGroup>
 
     <!--Implement dependencies here in an ItemGroup-->

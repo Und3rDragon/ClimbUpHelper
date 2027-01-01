@@ -1,3 +1,4 @@
+// [DEPRECATED] 旧版 GaussianBlur 背景层，已废弃；仅保留参考，不参与编译。
 using Celeste.Mod.Backdrops;
 using ChroniaHelper.Utils;
 using Microsoft.Xna.Framework.Graphics;
@@ -5,11 +6,13 @@ using Microsoft.Xna.Framework.Graphics;
 namespace ChroniaHelper.Backdrops;
 
 /// <summary>
+/// [DEPRECATED] 已弃用的高斯模糊 styleground，代码保留但不再推荐使用。
 /// 通用的高斯模糊 styleground：在这一层渲染的那一刻，把已经画进 Level buffer 的内容做高斯模糊，
 /// 再按指定混合模式叠回去。
 /// 放在背景层时模糊的是比它更深的背景；放在前景层时模糊的是已经画好的背景 + 游戏画面。
 /// </summary>
 [CustomBackdrop("ChroniaHelper/GaussianBlur")]
+[System.Obsolete("Deprecated: GaussianBlur 已弃用，代码保留但不再推荐使用。")]
 public class GaussianBlurBackdrop : Backdrop
 {
     private enum BlendMode
