@@ -61,3 +61,14 @@ entities.ChroniaHelper/RippleWaterfallNoStaminaRefillController.placements.descr
 
 
 
+
+# ========================== Custom Ridge Gate
+
+entities.ChroniaHelper/customRidgeGate.placements.name.custom_ridge_gate=Custom Ridge Gate
+entities.ChroniaHelper/customRidgeGate.attributes.name.tiletype=Tileset
+entities.ChroniaHelper/customRidgeGate.attributes.description.tiletype=Select the tileset tile material used to render the gate.
+entities.ChroniaHelper/customRidgeGate.attributes.name.strawberries=Strawberries
+entities.ChroniaHelper/customRidgeGate.attributes.description.strawberries=Strawberry IDs required for the gate to appear (same format as the vanilla RidgeGate, e.g. level:id, comma-separated).
+entities.ChroniaHelper/customRidgeGate.attributes.name.keys=Keys
+entities.ChroniaHelper/customRidgeGate.attributes.description.keys=Key IDs required for the gate to appear (same format as the vanilla RidgeGate, e.g. level:id, comma-separated).
+entities.ChroniaHelper/customRidgeGate.placements.description.custom_ridge_gate=A RidgeGate remake whose block uses the selected tileset material (tiletype), chosen with the same selector as dash blocks and falling blocks.
